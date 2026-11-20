@@ -8,7 +8,10 @@ Work for the Kaggle competition [Enveda CASMI 2026](https://www.kaggle.com/compe
 |---|---|
 | `notebooks/01_problem_and_data.ipynb` | the problem, LC-MS/MS basics, test data, neutral mass |
 | `notebooks/02_train_and_validation.ipynb` | training set, source libraries, local validation design, metric |
+| `notebooks/03_spectral_library_search.ipynb` | method 1: mass filter + cosine similarity search (scenario A) |
 | `src/metric.py` | local MRR@25 (InChIKey14 after tautomer canonicalization) |
+| `src/spectra.py` | neutral mass, spectrum cleaning, greedy cosine |
+| `src/library_search.py` | structure masses, streaming peak loader, spectral library search |
 | `src/plot_*.py` | spectrum plotting helpers |
 | `tools/make_nb*.py` | scripts that generate the notebooks |
 | `data/` | competition data (not versioned) |
