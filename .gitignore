@@ -1,0 +1,23 @@
+# Competition data (3 GB, and Kaggle rules forbid redistributing it)
+data/
+
+# Generated outputs
+figures/
+*.parquet
+*.npy
+*.pkl
+
+# Python / Jupyter
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+
+# IDE
+.idea/
+.vscode/
+
+# Secrets
+kaggle.json
+access_token
+.env
