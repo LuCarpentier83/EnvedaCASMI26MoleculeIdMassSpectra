@@ -51,24 +51,24 @@ def clean_spectrum(mzs, intensities, precursor_mz, min_rel=0.01, max_peaks=100, 
     return mz, (it / norm if norm > 0 else it)
 
 
-def cosine_greedy(mz_a, w_a, mz_b, w_b, tol=0.01):
+def cosine_greedy(mz_a, w_a, mz_b, w_b, tol=0.01, return_matches=False):
     """Cosine similarity with greedy peak matching.
 
     Two peaks match when their m/z differ by <= tol. Each peak is used at most once;
     the highest-product pairs are taken first. Inputs must be L2-normalized (see
     clean_spectrum), so the score is the sum of matched products, in [0, 1].
+    With return_matches=True, returns (score, number of matched peak pairs).
     """
-    if mz_a.size == 0 or mz_b.size == 0:
-        return 0.0
-    i, j = np.nonzero(np.abs(mz_a[:, None] - mz_b[None, :]) <= tol)
-    if i.size == 0:
-        return 0.0
-    prod = w_a[i] * w_b[j]
-    used_a = np.zeros(mz_a.size, bool)
-    used_b = np.zeros(mz_b.size, bool)
-    score = 0.0
-    for k in np.argsort(-prod):
-        if not used_a[i[k]] and not used_b[j[k]]:
-            used_a[i[k]] = used_b[j[k]] = True
-            score += prod[k]
-    return float(score)
+    score, n = 0.0, 0
+    if mz_a.size and mz_b.size:
+        i, j = np.nonzero(np.abs(mz_a[:, None] - mz_b[None, :]) <= tol)
+        if i.size:
+            prod = w_a[i] * w_b[j]
+            used_a = np.zeros(mz_a.size, bool)
+            used_b = np.zeros(mz_b.size, bool)
+            for k in np.argsort(-prod):
+                if not used_a[i[k]] and not used_b[j[k]]:
+                    used_a[i[k]] = used_b[j[k]] = True
+                    score += prod[k]
+                    n += 1
+    return (float(score), n) if return_matches else float(score)

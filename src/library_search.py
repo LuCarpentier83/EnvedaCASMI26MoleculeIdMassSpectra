@@ -73,25 +73,39 @@ class SpectralLibrary:
         return slice(lo, hi)
 
     def search(self, unknown_spectra: list[tuple], mass: float, ppm: float = 10, top_k: int = 25,
-               tol: float = 0.01) -> pd.DataFrame:
+               tol: float = 0.01, min_matches: int = 0, agg: str = "max") -> pd.DataFrame:
         """Rank candidate structures for one unknown molecule.
 
         unknown_spectra: list of (mode, mz, weight) — the unknown molecule's cleaned spectra.
-        Every structure within `ppm` of `mass` is a candidate; its score is the best
-        cosine between any of its library spectra and any unknown spectrum of the same
-        ionization mode. Returns one row per structure, best first.
+        Every structure within `ppm` of `mass` is a candidate.
+
+        1. Pair score, for one unknown spectrum vs one library spectrum of the same mode:
+           cosine, multiplied by min(1, n_matched / min_matches) when min_matches > 0
+           (a high cosine resting on 1-2 matched peaks is not trusted).
+        2. For each unknown spectrum, keep the candidate's best pair score.
+        3. Candidate score = "max" over unknown spectra (notebook 03 behaviour) or
+           "mean" over unknown spectra (rewards candidates that match ALL the spectra).
+
+        Returns one row per structure, best first.
         """
+        n_unknown = len(unknown_spectra)
         w = self.window(mass, ppm)
-        best = {}
+        best, smiles = {}, {}
         for k in range(w.start, w.stop):
             key, row = self.key[k], self.rows[k]
-            score = best.get(key, (0.0, ""))[0]
-            if row in self.spec:
-                lib_mz, lib_w = self.spec[row]
-                for mode, u_mz, u_w in unknown_spectra:
-                    if mode == self.mode[k]:
-                        score = max(score, cosine_greedy(u_mz, u_w, lib_mz, lib_w, tol))
-            best[key] = (score, self.smiles[k])
-        res = pd.DataFrame([(k, s, smi) for k, (s, smi) in best.items()],
+            smiles[key] = self.smiles[k]
+            per_spectrum = best.setdefault(key, np.zeros(max(n_unknown, 1)))
+            if row not in self.spec:
+                continue
+            lib_mz, lib_w = self.spec[row]
+            for u, (mode, u_mz, u_w) in enumerate(unknown_spectra):
+                if mode != self.mode[k]:
+                    continue
+                s, n = cosine_greedy(u_mz, u_w, lib_mz, lib_w, tol, return_matches=True)
+                if min_matches > 0:
+                    s *= min(1.0, n / min_matches)
+                per_spectrum[u] = max(per_spectrum[u], s)
+        aggregate = np.max if agg == "max" else np.mean
+        res = pd.DataFrame([(k, float(aggregate(v)), smiles[k]) for k, v in best.items()],
                            columns=["inchikey14", "score", "smiles"])
         return res.sort_values("score", ascending=False, kind="stable").head(top_k).reset_index(drop=True)
