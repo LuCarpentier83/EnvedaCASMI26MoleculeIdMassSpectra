@@ -110,7 +110,65 @@ axes[1].vlines(c_mz, 0, c_w, lw=0.7, color="tab:green")
 axes[1].set_title(f"cleaned: {len(c_mz)} peaks, √intensity, L2-normalized", loc="left", fontsize=10)
 axes[1].set_xlabel("m/z")
 plt.tight_layout(); plt.show()"""),
-md("""## 6. Cosine similarity
+md("""## 6.0 Intuition: a spectrum is a vector (an arrow)
+
+Toy example with only **two possible peak masses (89 and 153)**, so everything can be drawn in 2D.
+
+- **A** and **B** come from the same molecule X: same shape, B is just 2× more intense.
+- **C** comes from another molecule Y, with one very large peak.
+
+**Step 1 — a spectrum becomes a list of numbers.** Agree on a fixed order of "slots" (mass 89, then mass 153) and write the height of each peak in its slot (0 if there is no peak). That ordered list is the **vector**."""),
+code("""TOY = {"A": (3, 4), "B": (6, 8), "C": (16, 2)}
+COLORS = {"A": "#085041", "B": "#5DCAA5", "C": "#D85A30", "A = B": "#085041"}
+SUB = {"A": "molecule X", "B": "molecule X, signal ×2", "C": "molecule Y"}
+
+fig, axes = plt.subplots(1, 3, figsize=(12, 3.2), sharey=True)
+for ax, (name, (h89, h153)) in zip(axes, TOY.items()):
+    bars = ax.bar(["89", "153"], [h89, h153], color=COLORS[name], width=0.4)
+    ax.bar_label(bars)
+    ax.set_title(f"Spectrum {name} ({SUB[name]})\\nvector {name} = ({h89}, {h153})", fontsize=10)
+    ax.set_xlabel("peak mass")
+axes[0].set_ylabel("height")
+plt.tight_layout(); plt.show()"""),
+md("""**Step 2 — a vector is an arrow.** x = height at mass 89, y = height at mass 153.
+
+- A and B point in **exactly the same direction** (same shape); B is just longer.
+- C points in **another direction** (another shape), but is very long (strong signal).
+
+The **raw dot product** (multiply slot by slot, then add) depends on the length: A·B = 3×6 + 4×8 = 50, but A·C = 3×16 + 4×2 = 56 → the **wrong molecule wins** just because its signal is stronger."""),
+code("""def arrow_plot(ax, vectors, title):
+    for name, (x, y) in vectors.items():
+        ax.annotate("", xy=(x, y), xytext=(0, 0),
+                    arrowprops=dict(arrowstyle="->", color=COLORS[name], lw=5 if name == "B" else 2))
+        ax.text(x, y, f"  {name} ({x:.2g}, {y:.2g})", color=COLORS[name], va="bottom", fontsize=9)
+    ax.set_xlabel("height at mass 89"); ax.set_ylabel("height at mass 153")
+    ax.set_title(title, fontsize=10); ax.set_aspect("equal")
+
+A, B, C = (np.array(v, float) for v in TOY.values())
+fig, ax = plt.subplots(figsize=(7, 4))
+arrow_plot(ax, {k: TOY[k] for k in "BAC"}, "Raw vectors: A·A = 25, A·B = 50, A·C = 56 (C wins, wrongly)")
+ax.set_xlim(0, 19); ax.set_ylim(0, 9.5)
+plt.tight_layout(); plt.show()
+print("raw dot products:", {"A·A": A @ A, "A·B": A @ B, "A·C": A @ C})"""),
+md("""**Step 3 — L2 normalization: every arrow gets length 1.** Divide each vector by its length $\\|v\\| = \\sqrt{\\sum v_i^2}$:
+
+- A = (3, 4) ÷ 5 = (0.6, 0.8)
+- B = (6, 8) ÷ 10 = (0.6, 0.8) → **A and B now coincide**: the intensity difference is gone
+- C = (16, 2) ÷ 16.1 = (0.99, 0.12) → still in its own direction
+
+All arrows end on the circle of radius 1; only the **direction** (the shape of the spectrum) remains. The **cosine** measures the angle between two arrows: 1 if they overlap, smaller as the angle opens, 0 at a right angle (no peak in common). Since all lengths are 1, it is just the dot product: cos(A, B) = 0.6×0.6 + 0.8×0.8 = 1, cos(A, C) ≈ 0.69 → **B wins, the right molecule**."""),
+code("""unit = {k: tuple(np.array(v, float) / np.linalg.norm(v)) for k, v in TOY.items()}
+fig, ax = plt.subplots(figsize=(5.5, 5))
+t = np.linspace(0, np.pi / 2, 100)
+ax.plot(np.cos(t), np.sin(t), ls="--", lw=0.8, color="gray", label="length 1")
+arrow_plot(ax, {"C": unit["C"], "A = B": unit["A"]}, "Normalized vectors: only the direction is left")
+ax.set_xlim(0, 1.35); ax.set_ylim(0, 1.1); ax.legend(loc="upper right")
+plt.tight_layout(); plt.show()
+uA, uB, uC = (np.array(unit[k]) for k in "ABC")
+print(f"cos(A, B) = {uA @ uB:.2f}   cos(A, C) = {uA @ uC:.2f}")"""),
+md("""Real spectra have up to 100 peaks → 100 slots → arrows in 100 dimensions. They can no longer be drawn, but the computation is exactly the same. `clean_spectrum` does the normalization once per spectrum; `cosine_greedy` then pairs peaks of equal mass (±0.01 Da) and sums the products.
+
+## 6. Cosine similarity
 
 Two cleaned spectra A and B, with weights $a_i$ and $b_j$ (L2-normalized):
 
