@@ -24,3 +24,4 @@ Work for the Kaggle competition [Enveda CASMI 2026](https://www.kaggle.com/compe
 pip install pandas pyarrow numpy rdkit matchms matplotlib jupyter kaggle
 kaggle competitions download enveda-CASMI26-molecule-id-mass-spectra -p data
 ```
+| `notebooks/06_public_pipeline_explained.ipynb` | how the public 0.495 pipeline works: fingerprints, engines 1-2, PubChem channel, rank fusion, layers |
