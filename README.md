@@ -10,6 +10,9 @@ Work for the Kaggle competition [Enveda CASMI 2026](https://www.kaggle.com/compe
 | `notebooks/02_train_and_validation.ipynb` | training set, source libraries, local validation design, metric |
 | `notebooks/03_spectral_library_search.ipynb` | method 1: mass filter + cosine similarity search (scenario A) |
 | `notebooks/04_improving_search.ipynb` | error analysis + fixes: few-peak penalty, mean over spectra (MRR 0.914 → 0.933) |
+| `notebooks/05_kaggle_submission.ipynb` | self-contained Kaggle submission of the spectral search (public LB 0.143) |
+| `notebooks/06_public_pipeline_explained.ipynb` | how the public 0.495 pipeline works: fingerprints, engines 1-2, PubChem channel, rank fusion, layers |
+| `reference/public_0495/` | the public 0.495 notebook (outputs stripped) and its decoded embedded sources |
 | `src/validation.py` | scenario-A setup and evaluation helpers |
 | `src/metric.py` | local MRR@25 (InChIKey14 after tautomer canonicalization) |
 | `src/spectra.py` | neutral mass, spectrum cleaning, greedy cosine |
@@ -24,4 +27,3 @@ Work for the Kaggle competition [Enveda CASMI 2026](https://www.kaggle.com/compe
 pip install pandas pyarrow numpy rdkit matchms matplotlib jupyter kaggle
 kaggle competitions download enveda-CASMI26-molecule-id-mass-spectra -p data
 ```
-| `notebooks/06_public_pipeline_explained.ipynb` | how the public 0.495 pipeline works: fingerprints, engines 1-2, PubChem channel, rank fusion, layers |
