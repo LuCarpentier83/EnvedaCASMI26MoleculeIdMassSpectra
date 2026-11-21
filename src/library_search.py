@@ -52,10 +52,10 @@ def load_peaks(path: Path, rows: np.ndarray, batch_size: int = 200_000) -> dict[
 
 
 class SpectralLibrary:
-    """Reference spectra indexed by the exact mass of their structure."""
+    """Library spectra (known molecules) indexed by the exact mass of their structure."""
 
     def __init__(self, meta: pd.DataFrame, peaks: dict[int, tuple], **clean_kw):
-        # meta: one row per reference spectrum, index = file row,
+        # meta: one row per library spectrum, index = file row,
         # columns: inchikey14, normalized_smiles, mass, ionization_mode, precursor_mz
         meta = meta.sort_values("mass")
         self.meta = meta
@@ -72,13 +72,13 @@ class SpectralLibrary:
         lo, hi = np.searchsorted(self.mass, [mass - tol, mass + tol])
         return slice(lo, hi)
 
-    def search(self, query_spectra: list[tuple], mass: float, ppm: float = 10, top_k: int = 25,
+    def search(self, unknown_spectra: list[tuple], mass: float, ppm: float = 10, top_k: int = 25,
                tol: float = 0.01) -> pd.DataFrame:
-        """Rank candidate structures for one query molecule.
+        """Rank candidate structures for one unknown molecule.
 
-        query_spectra: list of (mode, mz, weight) — the molecule's cleaned spectra.
+        unknown_spectra: list of (mode, mz, weight) — the unknown molecule's cleaned spectra.
         Every structure within `ppm` of `mass` is a candidate; its score is the best
-        cosine between any of its reference spectra and any query spectrum of the same
+        cosine between any of its library spectra and any unknown spectrum of the same
         ionization mode. Returns one row per structure, best first.
         """
         w = self.window(mass, ppm)
@@ -87,10 +87,10 @@ class SpectralLibrary:
             key, row = self.key[k], self.rows[k]
             score = best.get(key, (0.0, ""))[0]
             if row in self.spec:
-                ref_mz, ref_w = self.spec[row]
-                for mode, q_mz, q_w in query_spectra:
+                lib_mz, lib_w = self.spec[row]
+                for mode, u_mz, u_w in unknown_spectra:
                     if mode == self.mode[k]:
-                        score = max(score, cosine_greedy(q_mz, q_w, ref_mz, ref_w, tol))
+                        score = max(score, cosine_greedy(u_mz, u_w, lib_mz, lib_w, tol))
             best[key] = (score, self.smiles[k])
         res = pd.DataFrame([(k, s, smi) for k, (s, smi) in best.items()],
                            columns=["inchikey14", "score", "smiles"])

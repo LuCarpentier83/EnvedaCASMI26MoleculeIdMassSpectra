@@ -39,41 +39,43 @@ train = pd.read_parquet(TRAIN, columns=cols)
 mass = structure_masses(train.normalized_smiles, DATA / "structure_mass.parquet")
 train["mass"] = train.normalized_smiles.map(mass)
 train[["normalized_smiles", "mass"]].drop_duplicates().head()"""),
-md("""## 2. Queries and reference library (scenario A)
+md("""## 2. Unknown spectra and library (scenario A)
 
-- **Queries** = the `enveda-np-examples` spectra (our validation molecules), restricted to the 10 test adducts.
-- **Reference library** = everything else, cleaned as decided in notebook 02: test adducts only, |precursor error| ≤ 10 ppm.
+Vocabulary (from search engines): the **unknown spectra** are what we want to identify (the "query"); the **library** is where we search (spectra whose molecule is known).
+
+- **`unknown_spectra`** = the `enveda-np-examples` spectra (our validation molecules: we pretend not to know their answer), restricted to the 10 test adducts.
+- **`library_spectra`** = everything else, cleaned as decided in notebook 02: test adducts only, |precursor error| ≤ 10 ppm.
 
 The row index of `train` is the row position in the parquet file; we keep it to fetch the peaks later."""),
-code("""is_val = train.ingest_lib == "enveda-np-examples"
-clean = train.adduct.isin(TEST_ADDUCTS) & (train.precursor_error_ppm.abs() <= 10)
+code("""is_validation = train.ingest_lib == "enveda-np-examples"
+is_clean = train.adduct.isin(TEST_ADDUCTS) & (train.precursor_error_ppm.abs() <= 10)
 
-queries = train[is_val & train.adduct.isin(TEST_ADDUCTS)].copy()
-queries["neutral_mass"] = neutral_mass(queries.precursor_mz, queries.adduct)
-ref = train[clean & ~is_val]
+unknown_spectra = train[is_validation & train.adduct.isin(TEST_ADDUCTS)].copy()
+unknown_spectra["neutral_mass"] = neutral_mass(unknown_spectra.precursor_mz, unknown_spectra.adduct)
+library_spectra = train[is_clean & ~is_validation]
 
-# One mass per query molecule: the median over its spectra
-mol_mass = queries.groupby("inchikey14").neutral_mass.median()
-print(f"{len(queries)} query spectra | {len(mol_mass)} query molecules | {len(ref):,} reference spectra")"""),
+# One measured mass per unknown molecule: the median over its spectra
+unknown_mol_mass = unknown_spectra.groupby("inchikey14").neutral_mass.median()
+print(f"{len(unknown_spectra)} unknown spectra | {len(unknown_mol_mass)} unknown molecules | {len(library_spectra):,} library spectra")"""),
 md("""## 3. The mass filter: how many candidates per molecule?
 
-For each query molecule, we count the reference **structures** whose exact mass is within ±10 ppm. All of them are isomers (or near-isomers) of the answer: same mass, different structure. The spectrum must decide between them."""),
-code("""ref_sorted = ref.sort_values("mass")
-ref_mass = ref_sorted.mass.to_numpy()
+For each unknown molecule, we count the library **structures** whose exact mass is within ±10 ppm. All of them are isomers (or near-isomers) of the answer: same mass, different structure. The spectrum must decide between them."""),
+code("""library_sorted = library_spectra.sort_values("mass")
+library_mass = library_sorted.mass.to_numpy()
 PPM = 10
 
 n_candidates, needed_rows = {}, []
-for key, m in mol_mass.items():
-    lo, hi = np.searchsorted(ref_mass, [m * (1 - PPM * 1e-6), m * (1 + PPM * 1e-6)])
-    window = ref_sorted.iloc[lo:hi]
+for key, m in unknown_mol_mass.items():
+    lo, hi = np.searchsorted(library_mass, [m * (1 - PPM * 1e-6), m * (1 + PPM * 1e-6)])
+    window = library_sorted.iloc[lo:hi]
     n_candidates[key] = window.inchikey14.nunique()
     needed_rows.append(window.index.to_numpy())
 needed_rows = np.unique(np.concatenate(needed_rows))
 n_candidates = pd.Series(n_candidates)
 
-print(f"out of {ref.inchikey14.nunique():,} reference structures, the mass filter keeps per molecule:")
+print(f"out of {library_spectra.inchikey14.nunique():,} reference structures, the mass filter keeps per molecule:")
 print(n_candidates.describe().round(1))
-print(f"\\nreference spectra to load: {len(needed_rows):,} (instead of {len(ref):,})")"""),
+print(f"\\nreference spectra to load: {len(needed_rows):,} (instead of {len(library_spectra):,})")"""),
 md("""The mass alone already goes from ~270,000 structures to a median of a few dozen candidates. If we picked one of them at random, we would sometimes be right — that is the **baseline** to beat (section 7).
 
 It also means we only need the peaks of ~120,000 reference spectra, not 2.5 M: this is what makes the search fit in 16 GB of RAM.
@@ -82,7 +84,7 @@ It also means we only need the peaks of ~120,000 reference spectra, not 2.5 M: t
 
 `load_peaks` streams the parquet file in batches of 200,000 rows and keeps only the requested rows. Memory stays small even though the file is 3 GB."""),
 code("""t = time.time()
-peaks = load_peaks(TRAIN, np.concatenate([needed_rows, queries.index.to_numpy()]))
+peaks = load_peaks(TRAIN, np.concatenate([needed_rows, unknown_spectra.index.to_numpy()]))
 print(f"{len(peaks):,} spectra loaded in {time.time() - t:.0f} s")"""),
 md("""## 5. Cleaning a spectrum
 
@@ -96,10 +98,10 @@ Before comparing, each spectrum goes through `clean_spectrum` (`src/spectra.py`)
 | intensity → √intensity | raw heights span orders of magnitude; without it, the 1–2 largest peaks dominate the comparison. It also reduces the instrument effect (heights differ between machines, positions do not) |
 | scale so that $\\sum w_i^2 = 1$ (L2 normalization) | then the cosine is just a sum of products (next section) |"""),
 code("""# Example: a positive-mode spectrum of a molecule with at least 10 candidates (used again in section 6)
-row = queries[(queries.ionization_mode == "positive")
-              & queries.inchikey14.map(n_candidates).ge(10)].index[0]
+row = unknown_spectra[(unknown_spectra.ionization_mode == "positive")
+              & unknown_spectra.inchikey14.map(n_candidates).ge(10)].index[0]
 raw_mz, raw_int = peaks[row]
-c_mz, c_w = clean_spectrum(raw_mz, raw_int, queries.loc[row, "precursor_mz"])
+c_mz, c_w = clean_spectrum(raw_mz, raw_int, unknown_spectra.loc[row, "precursor_mz"])
 
 fig, axes = plt.subplots(2, 1, figsize=(11, 4.5), sharex=True)
 axes[0].vlines(raw_mz, 0, raw_int, lw=0.7)
@@ -120,41 +122,41 @@ $$\\text{cos}(A, B) = \\sum_{\\text{matched pairs } (i, j)} a_i \\, b_j \\quad\\
 
 This is the usual cosine between two vectors, where each vector has one coordinate per peak position. The normalization makes the score independent of how many peaks a spectrum has.
 
-Example: one query spectrum against reference spectra of the right molecule and of another molecule with the same mass (an isomer)."""),
-code("""lib = SpectralLibrary(ref.loc[needed_rows], peaks)
+Example: one unknown spectrum against library spectra of the right molecule and of another molecule with the same mass (an isomer)."""),
+code("""library = SpectralLibrary(library_spectra.loc[needed_rows], peaks)
 
-q = queries.loc[row]
-same = [r for r in lib.rows if lib.meta.loc[r, "inchikey14"] == q.inchikey14
-        and lib.meta.loc[r, "ionization_mode"] == q.ionization_mode]
-w = lib.window(mol_mass[q.inchikey14], PPM)
-other = [r for r in lib.rows[w] if lib.meta.loc[r, "inchikey14"] != q.inchikey14
-         and lib.meta.loc[r, "ionization_mode"] == q.ionization_mode]
+example = unknown_spectra.loc[row]
+same = [r for r in library.rows if library.meta.loc[r, "inchikey14"] == example.inchikey14
+        and library.meta.loc[r, "ionization_mode"] == example.ionization_mode]
+w = library.window(unknown_mol_mass[example.inchikey14], PPM)
+other = [r for r in library.rows[w] if library.meta.loc[r, "inchikey14"] != example.inchikey14
+         and library.meta.loc[r, "ionization_mode"] == example.ionization_mode]
 
-print("query:", q.normalized_smiles)
+print("unknown molecule (answer, hidden from the search):", example.normalized_smiles)
 for label, rows in [("same molecule", same[:3]), ("isomer", other[:3])]:
     for r in rows:
-        s = cosine_greedy(c_mz, c_w, *lib.spec[r])
-        print(f"  {label:14s} {lib.meta.loc[r, 'ingest_lib']:12s} cos = {s:.3f}")"""),
+        s = cosine_greedy(c_mz, c_w, *library.spec[r])
+        print(f"  {label:14s} {library.meta.loc[r, 'ingest_lib']:12s} cos = {s:.3f}")"""),
 md("""## 7. Run the search on all 250 validation molecules
 
 For each molecule, `SpectralLibrary.search`:
 - takes every structure in the mass window as a candidate,
-- scores it with the **best** cosine over all (query spectrum, reference spectrum) pairs with the same ionization mode,
+- scores it with the **best** cosine over all (unknown spectrum, library spectrum) pairs with the same ionization mode,
 - returns the 25 best structures.
 
 Taking the **max** over its spectra means a structure with 1,468 spectra does not win just because it has many (notebook 02, section 4).
 
-We also compute a **mass-only baseline**: same candidates, no spectrum (empty query list → all scores 0 → arbitrary order). The gap between the two is what the MS/MS spectrum brings."""),
-code("""truth = {k: inchikey14(g.normalized_smiles.iloc[0]) for k, g in queries.groupby("inchikey14")}
+We also compute a **mass-only baseline**: same candidates, no spectrum (empty list of unknown spectra → all scores 0 → arbitrary order). The gap between the two is what the MS/MS spectrum brings."""),
+code("""truth = {k: inchikey14(g.normalized_smiles.iloc[0]) for k, g in unknown_spectra.groupby("inchikey14")}
 
 t = time.time()
 preds, mass_only, top_scores = {}, {}, {}
-for key, g in queries.groupby("inchikey14"):
-    qs = [(r.ionization_mode, *clean_spectrum(*peaks[i], r.precursor_mz)) for i, r in g.iterrows()]
-    res = lib.search(qs, mol_mass[key], ppm=PPM)
-    preds[key] = res.smiles.tolist()
-    top_scores[key] = res.score.iloc[0] if len(res) else 0.0
-    mass_only[key] = lib.search([], mol_mass[key], ppm=PPM).smiles.tolist()
+for key, g in unknown_spectra.groupby("inchikey14"):
+    unknown_cleaned = [(r.ionization_mode, *clean_spectrum(*peaks[i], r.precursor_mz)) for i, r in g.iterrows()]
+    ranking = library.search(unknown_cleaned, unknown_mol_mass[key], ppm=PPM)
+    preds[key] = ranking.smiles.tolist()
+    top_scores[key] = ranking.score.iloc[0] if len(ranking) else 0.0
+    mass_only[key] = library.search([], unknown_mol_mass[key], ppm=PPM).smiles.tolist()
 print(f"search done in {time.time() - t:.0f} s\\n")
 
 print(f"MRR@25 mass only      : {mrr_at_k(mass_only, truth):.3f}")
