@@ -15,6 +15,8 @@ Work for the Kaggle competition [Enveda CASMI 2026](https://www.kaggle.com/compe
 | `notebooks/07_forward_models_on_panel_kaggle.ipynb` | Kaggle GPU run: do ICEBERG / GLACIER separate the isomers on the 250-molecule natural-product panel? |
 | `notebooks/07_forward_models_on_panel_colab.ipynb` | the same run on Google Colab (free T4 GPU): downloads its inputs from Kaggle, then downloads the results |
 | `kaggle/07_forward_models_on_panel/` | notebook 07 with its `kernel-metadata.json` (datasets, GPU T4, internet off) |
+| `kaggle/public_0511/` | unchanged private copy of the public 0.511 notebook (0.495 pipeline + v80 model, extlib, APRIOR, UNIQ, NPX, E180X, VT), submitted as is |
+| `kaggle/public_0511_without_aprior_npx_e180x/` | the same copy with only the APRIOR, NPX and E180X switches off: its score minus the copy's score is those three layers' effect |
 | `reference/public_0495/` | the public 0.495 notebook (outputs stripped) and its decoded embedded sources |
 | `src/validation.py` | scenario-A setup and evaluation helpers |
 | `src/metric.py` | local MRR@25 (InChIKey14 after tautomer canonicalization) |
