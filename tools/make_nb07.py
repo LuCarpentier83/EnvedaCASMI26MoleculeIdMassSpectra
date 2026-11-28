@@ -296,10 +296,20 @@ def fetch(ref, name, competition=False):
     if dst.exists():
         return dst
     dst.parent.mkdir(parents=True, exist_ok=True)
-    if competition:
-        api.competition_download_file(ref, name, path=str(root), quiet=True)
-    else:                                                   # keeps the file's sub-folders under `root`
-        api.dataset_download_file(ref, name, path=str(root), quiet=True)
+    for attempt in range(10):                               # Kaggle answers 429 (too many requests) to bursts
+        try:
+            if competition:
+                api.competition_download_file(ref, name, path=str(root), quiet=True)
+            else:                                           # keeps the file's sub-folders under `root`
+                api.dataset_download_file(ref, name, path=str(root), quiet=True)
+            break
+        except Exception as e:
+            if '429' not in str(e) or attempt == 9:
+                raise
+            wait = min(120, 10 * 2 ** attempt)
+            print(f'429 from Kaggle on {name}: waiting {wait}s')
+            time.sleep(wait)
+    time.sleep(1.0)                                         # stay under the rate limit
     if not dst.exists():                                    # large files may come zipped
         for z in [dst.parent / (dst.name + '.zip'), root / (dst.name + '.zip')]:
             if z.exists():
