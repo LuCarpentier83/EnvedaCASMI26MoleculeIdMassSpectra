@@ -13,6 +13,7 @@ Work for the Kaggle competition [Enveda CASMI 2026](https://www.kaggle.com/compe
 | `notebooks/05_kaggle_submission.ipynb` | self-contained Kaggle submission of the spectral search (public LB 0.143) |
 | `notebooks/06_public_pipeline_explained.ipynb` | how the public 0.495 pipeline works: fingerprints, engines 1-2, PubChem channel, rank fusion, layers |
 | `notebooks/07_forward_models_on_panel_kaggle.ipynb` | Kaggle GPU run: do ICEBERG / GLACIER separate the isomers on the 250-molecule natural-product panel? |
+| `notebooks/07_forward_models_on_panel_colab.ipynb` | the same run on Google Colab (free T4 GPU): downloads its inputs from Kaggle, then downloads the results |
 | `kaggle/07_forward_models_on_panel/` | notebook 07 with its `kernel-metadata.json` (datasets, GPU T4, internet off) |
 | `reference/public_0495/` | the public 0.495 notebook (outputs stripped) and its decoded embedded sources |
 | `src/validation.py` | scenario-A setup and evaluation helpers |

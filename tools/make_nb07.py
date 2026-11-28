@@ -19,10 +19,11 @@ N_SHORT = 60          # candidates kept per shortlist (the casmi26-iceberg READM
 DOC_W = 0.25          # documentation weight of the pipeline's PubChem rule: z(FPNet) + 0.25 * pop
 ICE_BUDGET = 7200     # seconds; molecules not reached keep no score (= shortlist order)
 GL_BUDGET = 7200
-OUT = Path('/kaggle/working')
+INPUT, OUT = @@PATHS@@
+OUT.mkdir(parents=True, exist_ok=True)
 
 def find(pattern):
-    hits = sorted(glob.glob(f'/kaggle/input/**/{pattern}', recursive=True), key=len)
+    hits = sorted(glob.glob(f'{INPUT}/**/{pattern}', recursive=True), key=len)
     if not hits:
         raise FileNotFoundError(pattern)
     return hits[0]
@@ -44,9 +45,10 @@ except PackageNotFoundError:
     have = None
 if have != '2026.3.3':
     tag = f'cp{sys.version_info.major}{sys.version_info.minor}'
-    whl = [w for w in glob.glob('/kaggle/input/**/rdkit-2026.3.3-*.whl', recursive=True) if tag in w]
-    assert whl, 'RDKit 2026.3.3 wheel missing: attach the dataset metric/rdkit-2026-3-3-wheel'
-    subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '--no-index', '--no-deps', whl[0]], check=True)
+    whl = [w for w in glob.glob(f'{INPUT}/**/rdkit-2026.3.3-*.whl', recursive=True) if tag in w]
+    # Kaggle (no internet): the wheel of the dataset metric/rdkit-2026-3-3-wheel; Colab: the PyPI release
+    src = ['--no-index', whl[0]] if whl else ['rdkit==2026.3.3']
+    subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '--no-deps'] + src, check=True)
 from rdkit import Chem, RDLogger
 from rdkit.Chem.MolStandardize import rdMolStandardize
 from rdkit.Chem.rdMolDescriptors import CalcMolFormula
@@ -159,7 +161,7 @@ print('ICEBERG input: molecules', len(items), '| candidates', sum(len(it['cands'
       '| spectra', sum(len(it['spectra']) for it in items))"""
 
 CELLS['run_ice'] = """import torch
-assert torch.cuda.is_available(), 'GPU required: Settings > Accelerator > GPU T4'
+assert torch.cuda.is_available(), 'GPU required (Kaggle: Accelerator GPU T4; Colab: Runtime > Change runtime type > T4 GPU)'
 
 def simulator_rdkit_wheel(pkg):
     \"\"\"RDKit 2025.3.6 wheel matching this interpreter (bundled .whl.ice or any attached dataset).\"\"\"
@@ -167,12 +169,16 @@ def simulator_rdkit_wheel(pkg):
     from pip._vendor.packaging.utils import parse_wheel_filename
     compatible = set(sys_tags())
     paths = sorted(glob.glob(os.path.join(pkg, 'wheels', 'rdkit-2025.3.6-*.whl*'))) + \\
-        sorted(glob.glob('/kaggle/input/**/rdkit-2025.3.6-*.whl', recursive=True))
+        sorted(glob.glob(f'{INPUT}/**/rdkit-2025.3.6-*.whl', recursive=True))
     for path in paths:
         _, ver, _, tags = parse_wheel_filename(os.path.basename(path).removesuffix('.ice'))
         if str(ver) == '2025.3.6' and compatible.intersection(tags):
             return path
-    raise FileNotFoundError('no RDKit 2025.3.6 wheel for this Python')
+    # none bundled for this Python: fetch it from PyPI (needs internet, i.e. Colab)
+    dl = OUT / 'rdkit_wheel'
+    subprocess.run([sys.executable, '-m', 'pip', 'download', '-q', '--no-deps', '--only-binary=:all:',
+                    'rdkit==2025.3.6', '-d', str(dl)], check=True)
+    return glob.glob(str(dl / 'rdkit-2025.3.6-*.whl'))[0]
 
 def preseed_site(pkg, site):
     \"\"\"Install the simulators' wheels (with an RDKit 2025.3.6 build for this Python) into `site` and write the
@@ -191,9 +197,9 @@ def preseed_site(pkg, site):
     shutil.rmtree(wdir, ignore_errors=True)
     open(os.path.join(site, '.ice_site_ok'), 'w').write('\\n'.join(os.path.basename(w) for w in srcs))
 
-SITE = '/kaggle/working/ice_site'
+SITE = str(OUT / 'ice_site')
 preseed_site(ICE_PKG, SITE)
-ICE = ice_fuse.run_ice(ICE_PKG, items, workdir='/kaggle/working/ice_work', device='cuda', budget_s=ICE_BUDGET,
+ICE = ice_fuse.run_ice(ICE_PKG, items, workdir=str(OUT / 'ice_work'), device='cuda', budget_s=ICE_BUDGET,
                        site=SITE, extra_args=['--any-rdkit'])
 json.dump(ICE, open(OUT / 'ice_scores.json', 'w'))
 print('ICEBERG molecules with scores:', sum(any(v is not None for v in d.values()) for d in ICE.values()),
@@ -202,7 +208,7 @@ print('ICEBERG molecules with scores:', sum(any(v is not None for v in d.values(
 CELLS['run_gl'] = """torch.cuda.empty_cache()
 gl_items = [dict(it, spectra=[s for s in it['spectra'] if s.get('adduct') == '[M+H]+']) for it in items]
 gl_items = [it for it in gl_items if it['spectra']]      # GLACIER on [M+H]+ only, as in the pipeline
-GL = gl_fuse.run_gl(GL_PKG, gl_items, workdir='/kaggle/working/gl_work', device='cuda', budget_s=GL_BUDGET,
+GL = gl_fuse.run_gl(GL_PKG, gl_items, workdir=str(OUT / 'gl_work'), device='cuda', budget_s=GL_BUDGET,
                     site=SITE, wheels=os.path.join(ICE_PKG, 'wheels'), extra_args=['--any-rdkit'])
 json.dump(GL, open(OUT / 'gl_scores.json', 'w'))
 print('GLACIER molecules with scores:', sum(any(v is not None for v in d.values()) for d in GL.values()),
@@ -256,8 +262,121 @@ for name, d in SL.items():
         .drop(columns=['connectivity', 'scorer_key']).to_parquet(OUT / f"shortlist_{name.replace(' ', '_').replace('+', 'plus')}.parquet")
 print('done', f'{time.time() - T0:.0f}s')"""
 
-cells = [
-md("""# 07 — Do the forward models separate the isomers? (panel, Kaggle GPU)
+CELLS['colab_setup'] = """# Colab only: GPU check, Kaggle access, and download of the files this notebook reads (~9.5 GB, mostly the
+# PubChem SMILES and the competition's train.parquet). Files land in /content/input/<dataset>/..., the same layout
+# as /kaggle/input, so the rest of the notebook is unchanged. Re-running this cell skips the files already there.
+import os, sys, json, time, zipfile, hashlib, shutil, subprocess
+from pathlib import Path
+import torch
+assert torch.cuda.is_available(), 'No GPU: Runtime > Change runtime type > T4 GPU, then run again'
+print(torch.cuda.get_device_name(0), '| Python', sys.version.split()[0])
+
+# Kaggle API token: Colab secret KAGGLE_API_TOKEN (key icon in the left bar), or typed when asked
+try:
+    from google.colab import userdata
+    os.environ['KAGGLE_API_TOKEN'] = userdata.get('KAGGLE_API_TOKEN')
+except Exception:
+    from getpass import getpass
+    os.environ['KAGGLE_API_TOKEN'] = getpass('Kaggle API token: ')
+subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '-U', 'kaggle'], check=True)
+from kaggle.api.kaggle_api_extended import KaggleApi
+api = KaggleApi()
+api.authenticate()
+
+INPUT_DIR = Path('/content/input')
+COMP = 'enveda-CASMI26-molecule-id-mass-spectra'
+PANEL_DS = 'dmitriigluzdov/casmi26-natural-product-panel-benchmark'
+PC_DS = 'dmitriigluzdov/casmi26-pubchem-popularity-prior'
+ASSETS_DS = 'dmitriigluzdov/casmi26-attributed-v4g-reproduction-assets'
+
+def fetch(ref, name, competition=False):
+    \"\"\"Download one file of a dataset (or of the competition) to /content/input/<ref name>/<name>.\"\"\"
+    root = INPUT_DIR / ref.split('/')[-1]
+    dst = root / name
+    if dst.exists():
+        return dst
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if competition:
+        api.competition_download_file(ref, name, path=str(root), quiet=True)
+    else:                                                   # keeps the file's sub-folders under `root`
+        api.dataset_download_file(ref, name, path=str(root), quiet=True)
+    if not dst.exists():                                    # large files may come zipped
+        for z in [dst.parent / (dst.name + '.zip'), root / (dst.name + '.zip')]:
+            if z.exists():
+                with zipfile.ZipFile(z) as f:
+                    f.extractall(dst.parent)
+                z.unlink()
+                break
+    if not dst.exists():
+        hit = [q for q in root.rglob(dst.name) if q.is_file()]
+        if hit:
+            shutil.move(str(hit[0]), dst)
+    assert dst.exists(), f'download failed: {ref} / {name}'
+    return dst
+
+def list_files(ref):
+    names, tok = [], None
+    while True:
+        r = api.dataset_list_files(ref, page_token=tok, page_size=1000)
+        names += [f.name for f in r.files]
+        tok = getattr(r, 'next_page_token', None) or getattr(r, 'nextPageToken', None)
+        if not tok:
+            return names
+
+t = time.time()
+fetch(COMP, 'train.parquet', competition=True)
+for n in ['panel.parquet', 'pubchem_candidates.parquet']:
+    fetch(PANEL_DS, n)
+for n in ['pc_off.npy', 'pc_mass.npy', 'pc_smiles.npy']:
+    fetch(PC_DS, 'casmi26-pubchem-tier/' + n)
+# the two simulator packages (code, checkpoints, wheels), checked against their manifests
+asset_names = list_files(ASSETS_DS)
+for pkg in ['casmi26-iceberg', 'casmi26-glacier']:
+    names = [n for n in asset_names if n.startswith(pkg + '/')]
+    for n in names:
+        fetch(ASSETS_DS, n)
+    root = INPUT_DIR / ASSETS_DS.split('/')[-1] / pkg
+    man = json.load(open(root / 'MANIFEST.json'))['files']
+    bad = [k for k, v in man.items() if (root / k).exists()
+           and hashlib.sha256((root / k).read_bytes()).hexdigest() != v['sha256']]
+    print(pkg, len(names), 'files | checksum mismatches:', bad)
+    assert not bad
+print(f'downloads done in {time.time() - t:.0f}s')
+for q in sorted(INPUT_DIR.rglob('*')):
+    if q.is_file() and q.stat().st_size > 1e7:
+        print(f'{q.stat().st_size / 1e9:6.2f} GB  {q}')"""
+
+CELLS['colab_download'] = """# Colab only: zip the outputs and download them to the computer
+import shutil
+from google.colab import files
+keep = [q for q in OUT.iterdir() if q.is_file()]
+zip_dir = Path('/content/nb07_outputs')
+zip_dir.mkdir(exist_ok=True)
+for q in keep:
+    shutil.copy(q, zip_dir / q.name)
+shutil.make_archive('/content/nb07_outputs', 'zip', zip_dir)
+print([q.name for q in keep])
+files.download('/content/nb07_outputs.zip')"""
+
+PATHS = {'kaggle': "Path('/kaggle/input'), Path('/kaggle/working')",
+         'colab': "Path('/content/input'), Path('/content/out')"}
+
+INTRO_COLAB = md("""# 07 — Do the forward models separate the isomers? (panel, Google Colab GPU)
+
+Same notebook as `07_forward_models_on_panel_kaggle.ipynb` (same question, protocol and code), adapted to Google
+Colab: a first cell downloads the needed files from Kaggle, and the last one downloads the results.
+
+**Before running.**
+1. *Runtime > Change runtime type > T4 GPU*.
+2. Kaggle access: in the left bar, key icon (*Secrets*) > add `KAGGLE_API_TOKEN` with your Kaggle API token as value,
+   and allow notebook access. Without it the first cell asks for the token. The Kaggle account must have accepted the
+   competition rules.
+3. *Runtime > Run all*, and keep the tab open: free Colab sessions stop when the page is closed or idle too long.
+
+Expected time: ~15 min of downloads (~9.5 GB), then about 1 hour of GPU (2 h per simulator at most). Outputs:
+`results.csv`, `per_molecule_ranks.csv`, the raw simulator scores and the shortlists, in `nb07_outputs.zip`.""")
+
+INTRO_KAGGLE = md("""# 07 — Do the forward models separate the isomers? (panel, Kaggle GPU)
 
 **Question.** On the 250 natural products of the panel benchmark, the right answer is almost always among the PubChem
 candidates of the right mass, but it is lost among ~860 same-formula isomers. The spectrum model (FPNet) alone puts it
@@ -280,8 +399,14 @@ is better documented than the hidden test; 250 molecules: one molecule = 0.004 o
 `dmitriigluzdov/casmi26-natural-product-panel-benchmark`, `dmitriigluzdov/casmi26-pubchem-popularity-prior`,
 `dmitriigluzdov/casmi26-attributed-v4g-reproduction-assets`, `metric/rdkit-2026-3-3-wheel`.
 Expected run time: 2-4 hours (simulator budgets: 2 h each). Outputs in `/kaggle/working`: `results.csv`,
-`per_molecule_ranks.csv`, the raw simulator scores and the shortlists."""),
-md("## 1. Settings and paths"), code(CELLS['config']),
+`per_molecule_ranks.csv`, the raw simulator scores and the shortlists.""")
+
+
+def build(platform):
+    cells = [INTRO_KAGGLE] if platform == 'kaggle' else \
+        [INTRO_COLAB, md("## 0. Colab: GPU, Kaggle access and downloads"), code(CELLS['colab_setup'])]
+    cells += [
+md("## 1. Settings and paths"), code(CELLS['config'].replace('@@PATHS@@', PATHS[platform])),
 md("## 2. RDKit of the metric"), code(CELLS['rdkit']),
 md("## 3. Two shortlists of 60 candidates per molecule"), code(CELLS['shortlists']),
 md("## 4. Candidate SMILES from the PubChem tier, with consistency checks"), code(CELLS['smiles']),
@@ -295,12 +420,20 @@ md("""## 9. Results
 `[M+H]+` / `[M+Na]+` spectra). The last three columns split the molecules by how documented the answer is."""),
 code(CELLS['evaluate']),
 md("## 10. Save the shortlists"), code(CELLS['save']),
-]
+    ]
+    if platform == 'colab':
+        cells += [md("## 11. Download the results"), code(CELLS['colab_download'])]
+    return cells
+
 
 if __name__ == '__main__':
-    nb = nbf.v4.new_notebook()
-    nb.cells = cells
-    nb.metadata['kernelspec'] = {'name': 'python3', 'display_name': 'Python 3', 'language': 'python'}
-    out = sys.argv[1] if len(sys.argv) > 1 else 'notebooks/07_forward_models_on_panel_kaggle.ipynb'
-    nbf.write(nb, out)
-    print('wrote', out)
+    for platform, out in [('kaggle', 'notebooks/07_forward_models_on_panel_kaggle.ipynb'),
+                          ('colab', 'notebooks/07_forward_models_on_panel_colab.ipynb')]:
+        nb = nbf.v4.new_notebook()
+        nb.cells = build(platform)
+        nb.metadata['kernelspec'] = {'name': 'python3', 'display_name': 'Python 3', 'language': 'python'}
+        if platform == 'colab':
+            nb.metadata['accelerator'] = 'GPU'
+            nb.metadata['colab'] = {'gpuType': 'T4', 'provenance': []}
+        nbf.write(nb, out)
+        print('wrote', out)
