@@ -74,6 +74,9 @@ c = pd.read_parquet(PANEL / 'pubchem_candidates.parquet',
                     columns=['molecule', 'tier_row', 'fpnet_score', 'connectivity', 'scorer_key', 'is_truth',
                              'log_substances', 'log_pubmed'])
 c['molecule'] = c.molecule.astype(str)
+# 99 rows hold a PubChem structure RDKit cannot parse: no fingerprint, fpnet_score = -inf (never the answer).
+# Drop them first: a single -inf makes the per-molecule mean -inf and erases FPNet for the whole molecule.
+c = c[np.isfinite(c.fpnet_score)].copy()
 c['ident'] = np.where(c.scorer_key != '', c.scorer_key, c.connectivity)      # one guess per scored identity
 c['pop'] = c.log_substances.fillna(0.0) + c.log_pubmed.fillna(0.0)          # documentation prior
 g = c.groupby('molecule').fpnet_score
