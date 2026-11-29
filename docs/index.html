@@ -308,7 +308,7 @@ body { margin: 0; }
         <dt>Ce qui sort</dt>
         <dd>Ses 60 meilleurs candidats, classés.</dd>
         <dt>Testé par nous</dt>
-        <dd class="measure">Poids 0,15 → 0,075 dans la soumission « documentation à moitié » (en calcul).</dd>
+        <dd class="measure">Les trois poids de documentation divisés par 2 (dont celui-ci, 0,15 → 0,075) : 0,484 contre 0,511 au classement.</dd>
       </dl></template>
 <template id="t-e-pc"><dl class="facts">
         <dt>Ces structures</dt>
@@ -331,7 +331,7 @@ body { margin: 0; }
             <div class="toy-col"><span class="toy-h">liste intercalée</span><ol><li>candidat a</li><li class="hl">candidat p</li><li>candidat b</li><li class="hl">candidat q</li><li>candidat c</li></ol></div>
           </div></dd>
         <dt>Mesuré par nous</dt>
-        <dd class="measure">Sur le <button type="button" class="t-btn" data-g="panel">panel</button> (246 molécules), la documentation pèse énormément : MRR 0,413 sans elle, 0,782 à 0,075, 0,847 à 0,15 (valeur actuelle). Mais le panel ne contient que des molécules connues, donc il favorise la documentation. Test au classement : poids 0,15 → 0,075 (en calcul).</dd>
+        <dd class="measure">Sur le <button type="button" class="t-btn" data-g="panel">panel</button> (246 molécules), la documentation pèse énormément : MRR 0,413 sans elle, 0,782 à 0,075, 0,847 à 0,15 (valeur actuelle). Mais le panel ne contient que des molécules connues, donc il favorise la documentation. Au classement, les trois poids de documentation divisés par 2 donnent 0,484 contre 0,511 : le test confirme le panel.</dd>
         <dt>Ce qui sort</dt>
         <dd>Jusqu'à 25 candidats, glissés dans la liste du moteur 1.</dd>
       </dl></template>
@@ -427,7 +427,7 @@ body { margin: 0; }
       <dt>Effet</dt>
       <dd>0,480 d'après le code du notebook.</dd>
       <dt>Testé par nous</dt>
-      <dd class="measure">Documentation 0,12 → 0,06 dans la soumission « documentation à moitié » (en calcul).</dd>
+      <dd class="measure">Les trois poids de documentation divisés par 2 (dont celui-ci, 0,12 → 0,06) : 0,484 contre 0,511 au classement.</dd>
     </dl></template>
 <template id="t-l-massrule"><dl class="facts">
       <dt>Conditions</dt>
@@ -486,7 +486,7 @@ body { margin: 0; }
       <dt>Exemple</dt>
       <dd><div class="ex"><span class="t">nos mesures sur l'entraînement</span><p>Parmi les molécules vues seulement en positif, 7,8 % portent un acide ; parmi celles vues seulement en négatif, 56,5 %. m_01e922 n'est vue qu'en [M+H]+ : un candidat acide y perd des places.</p><p>Dans le test : 276 molécules vues seulement en positif, 97 dans les deux modes, 27 seulement en négatif.</p></div></dd>
       <dt>Mesuré par nous</dt>
-      <dd class="measure">Sur le panel : aucun effet (0,9047 contre 0,9058), le laisser toucher la place 1 n'aide pas. Avec NPX et E180X : +0,012 au classement. Soumission où elle est seule coupée : 59099890 (en calcul).</dd>
+      <dd class="measure">Sur le panel : aucun effet (0,9047 contre 0,9058), le laisser toucher la place 1 n'aide pas. Avec NPX et E180X : +0,012 au classement. Seule coupée : 0,507, donc APRIOR vaut environ +0,004 (une molécule de 2e à 1re). En calcul : un poids doublé, et un échange des places 1 et 2 sous verrou de certitude.</dd>
     </dl></template>
 <template id="t-l-uniq"><dl class="facts">
       <dt>Pourquoi</dt>
@@ -509,7 +509,7 @@ body { margin: 0; }
       <dt>Exemple</dt>
       <dd><div class="ex"><span class="t">exemple chiffré</span><p>Candidat naturel (p = 0,9, logit +2,2) en place 6 : −1,5 × ln 6 + 0,35 × 2,2 = <b>−1,92</b>.<br>Candidat synthétique (p = 0,1, logit −2,2) en place 3 : −1,5 × ln 3 − 0,77 = <b>−2,42</b>.<br>Le naturel passe devant.</p></div></dd>
       <dt>Mesuré par nous</dt>
-      <dd class="measure">Sur le panel : aucun effet (0,9058). Avec APRIOR et E180X : +0,012 au classement. Soumission où elle est seule coupée : 59102733 (en calcul).</dd>
+      <dd class="measure">Sur le panel : aucun effet (0,9058). Avec APRIOR et E180X : +0,012 au classement. Seule coupée : 0,507, donc NPX vaut environ +0,004.</dd>
     </dl></template>
 <template id="t-l-e180x"><dl class="facts">
       <dt>Pourquoi</dt>
@@ -524,7 +524,7 @@ body { margin: 0; }
         <span class="toy-arrow">→</span>
         <div class="toy-col"><span class="toy-h">après</span><ol><li class="ok hl">produit naturel</li><li class="hl">produit naturel</li><li class="hl">synthèse enveda-180</li></ol></div></div></dd>
       <dt>Mesuré par nous</dt>
-      <dd class="measure">Sur le panel : aucun effet (0,9058). Le panel ne contient que des listes PubChem, alors que cette couche vise les candidats des moteurs de bibliothèque. Avec APRIOR et NPX : +0,012 au classement. Soumission où elle est seule coupée : 59102752 (en calcul). C'est notre pari pour la couche qui rapporte le plus.</dd>
+      <dd class="measure">Sur le panel : aucun effet (0,9058). Le panel ne contient que des listes PubChem, alors que cette couche vise les candidats des moteurs de bibliothèque. Avec APRIOR et NPX : +0,012 au classement. Seule coupée : 0,505, donc E180X vaut environ +0,006, la plus grosse des trois (c'était notre pari).</dd>
     </dl></template>
 <template id="t-l-vt"><dl class="facts">
       <dt>Ce qui se passe</dt>
@@ -585,10 +585,20 @@ body { margin: 0; }
 </div>
 </div></template>
 <template id="t-tests"><div class="info" style="display:grid;gap:10px">
+  <p>Chaque mesure compare une copie modifiée du notebook à la copie d'origine (0,511) au classement public. Sur environ 125 molécules, 0,004 = une molécule qui passe de 2e à 1re : les petits écarts sont fragiles.</p>
+  <h3>Résultats</h3>
   <ul>
-    <li><b>Documentation à moitié</b> : les trois poids de documentation divisés par 2 (<a href="#e-m1" data-open="e-m1">moteur 1</a>, <a href="#e-pc" data-open="e-pc">canal PubChem</a>, <a href="#l-final" data-open="l-final">note finale</a>). Réf. 59095996.</li>
-    <li><b>Une seule couche coupée</b> : <a href="#l-aprior" data-open="l-aprior">APRIOR</a> (59099890), <a href="#l-npx" data-open="l-npx">NPX</a> (59102733), <a href="#l-e180x" data-open="l-e180x">E180X</a> (59102752). 0,511 moins chaque score = ce que rapporte la couche.</li>
-    <li><b>Déjà mesuré</b> : les trois ensemble valent +0,012 (0,511 avec, 0,499 sans).</li>
+    <li><b>Documentation à moitié</b> (<a href="#e-m1" data-open="e-m1">moteur 1</a>, <a href="#e-pc" data-open="e-pc">canal PubChem</a>, <a href="#l-final" data-open="l-final">note finale</a>) : <b>0,484</b>, soit −0,027. Faire moins confiance à la documentation coûte cher.</li>
+    <li><b>Sans APRIOR, NPX et E180X ensemble</b> : <b>0,499</b>, soit +0,012 pour les trois.</li>
+    <li><b>Sans <a href="#l-aprior" data-open="l-aprior">APRIOR</a> seule</b> : <b>0,507</b>, APRIOR ≈ +0,004.</li>
+    <li><b>Sans <a href="#l-npx" data-open="l-npx">NPX</a> seule</b> : <b>0,507</b>, NPX ≈ +0,004.</li>
+    <li><b>Sans <a href="#l-e180x" data-open="l-e180x">E180X</a> seule</b> : <b>0,505</b>, E180X ≈ +0,006, la plus grosse des trois.</li>
+  </ul>
+  <p class="out-note">La somme des trois (+0,014) est proche de leur effet commun (+0,012) : le gain est réparti, on les garde toutes.</p>
+  <h3>En calcul</h3>
+  <ul>
+    <li><b><a href="#l-aprior" data-open="l-aprior">APRIOR</a> plus fort</b> : poids 0,5 → 1,0, place 1 toujours figée.</li>
+    <li><b><a href="#l-aprior" data-open="l-aprior">APRIOR</a> avec verrou de certitude</b> : il peut échanger les places 1 et 2, seulement si le motif d'adduits est au moins 55 fois plus probable avec le 2e (sur le panel : 1 échange, juste).</li>
   </ul>
 <p class="out-note">Clique sur un nom de couche pour aller à sa case.</p></div></template>
 
@@ -636,7 +646,7 @@ body { margin: 0; }
     classement: ['Classement public', "Le score affiché sur Kaggle, calculé sur environ 125 des 400 molécules (30 %). Le classement final utilise les autres.", "Ici : une molécule qui passe de 2e à 1re = +0,004, donc un écart de 0,001 peut être du bruit."],
     panel: ['Panel', "250 produits naturels de l'entraînement (enveda-np-examples) dont on connaît la réponse.", "Ici : notre terrain de test local. Il ne contient que des molécules connues, ce qui favorise la documentation."]
   };
-  var INFO_TITLES = { about: 'Légende, score et navigation', tests: "Ce qu'on mesure en ce moment" };
+  var INFO_TITLES = { about: 'Légende, score et navigation', tests: 'Nos mesures au classement' };
   var byId = {}, order = NODES.map(function (n) { return n.id; });
   NODES.forEach(function (n) { byId[n.id] = n; });
 
