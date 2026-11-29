@@ -105,7 +105,7 @@ h1 { font-size: 1.35rem; font-weight: 700; line-height: 1.15; }
 .c-new::before { border-radius: 2px; }
 
 /* side panel */
-#panel { position: absolute; top: 12px; right: max(12px, env(safe-area-inset-right, 0px)); bottom: 12px; width: min(460px, calc(100% - 24px)); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 40px rgb(0 0 0 / 0.2); display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; z-index: 5; }
+#panel { position: absolute; top: 12px; right: max(12px, env(safe-area-inset-right, 0px)); bottom: 12px; width: min(max(580px, 46vw), 800px, calc(100% - 24px)); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 40px rgb(0 0 0 / 0.2); display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; z-index: 5; }
 .p-head { display: grid; gap: 6px; padding: 14px 16px 12px; border-bottom: 1px solid var(--line); }
 .p-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 #p-close { font: inherit; font-size: 20px; line-height: 1; width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; flex: none; }
