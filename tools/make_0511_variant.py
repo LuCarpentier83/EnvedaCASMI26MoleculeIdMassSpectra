@@ -13,7 +13,10 @@ Every change is optional and they combine, so one call builds a single-change te
   --aprior-sure       APRIOR may swap ranks 1 and 2, only when the observed adduct pattern is at least
                       e^GAP times more likely for the rank-2 candidate (--aprior-gap, default 4.0 = 55x);
                       library-backed leaders stay protected (cell 19 _AP_PROTECT)
-  --off LAYER ...     switch layers off: aprior (cell 19), npx (cell 21), e180x (cell 22)
+  --off LAYER ...     switch layers off: aprior (cell 19), npx (cell 21), e180x (cell 22), vt (cell 23).
+                      vt also unmounts its four datasets (tables casmi26-vt0 / casmi26-vtlp, which have no public
+                      generator, and the two tier scorers casmi-scorer-x1full / casmi26-scorer-v2-model, which no
+                      other cell uses: cell 7 explicitly excludes them in favour of the v80 scorer)
 
 usage:
   python tools/make_0511_variant.py --out kaggle/public_0511_documentation_x1_5 \
@@ -31,7 +34,7 @@ p.add_argument('--doc-factor', type=float, default=None)
 p.add_argument('--aprior-weight', type=float, default=None)
 p.add_argument('--aprior-sure', action='store_true')
 p.add_argument('--aprior-gap', type=float, default=4.0)
-p.add_argument('--off', nargs='*', default=[], choices=['aprior', 'npx', 'e180x'])
+p.add_argument('--off', nargs='*', default=[], choices=['aprior', 'npx', 'e180x', 'vt'])
 a = p.parse_args()
 
 src, dst = Path(a.source), Path(a.out)
@@ -118,6 +121,19 @@ for layer, cell, line in (('npx', 21, '_NPX_ON = True\n'), ('e180x', 22, '_EX_ON
     if layer in a.off:
         set_text(cell, replace_once(get_text(cell), line, line.replace('True', 'False').rstrip('\n') + f'  # ours: {layer.upper()} off\n'))
         changes.append(f'{layer.upper()} off')
+VT_DATASETS = ['ishankarnick/casmi26-vt0', 'ishankarnick/casmi26-vtlp', 'ishankarnick/casmi-scorer-x1full',
+               'bgunshui/casmi26-scorer-v2-model']
+if 'vt' in a.off:
+    set_text(23, replace_once(get_text(23), 'try:\n    _vt_overlay(_vt_rerun)\n',
+                              '_VT_ON = False  # ours: VT off (its tables casmi26-vt0 / casmi26-vtlp have no public generator)\n'
+                              'try:\n'
+                              '    if _VT_ON:\n'
+                              '        _vt_overlay(_vt_rerun)\n'
+                              '    else:\n'
+                              "        print('[vt] off in this copy: the pipeline submission is kept', flush=True)\n"))
+    assert all(d in meta['dataset_sources'] for d in VT_DATASETS)
+    meta['dataset_sources'] = [d for d in meta['dataset_sources'] if d not in VT_DATASETS]
+    changes.append('VT off, its 4 datasets unmounted')
 
 assert changes, 'no change requested'
 assert len(nb['cells']) == n_cells
