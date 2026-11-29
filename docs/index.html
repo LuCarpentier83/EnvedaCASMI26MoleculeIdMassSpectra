@@ -174,6 +174,26 @@ figcaption { font-size: 12.5px; color: var(--muted); }
   .hint { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.short { display: none; }
+.elab.mid { transform: translate(-50%, -50%); max-width: 236px; }
+#world.v .frame-lab { left: 30px; right: 8px; }
+@media (max-width: 720px) {
+  .top { padding-block: 8px 6px; gap: 6px; }
+  h1 { font-size: 1.02rem; }
+  .tools { gap: 4px; }
+  .btn { font-size: 12.5px; padding: 5px 9px; }
+  .btn.icon { width: 30px; padding: 5px 0; }
+  .long { display: none; }
+  .short { display: inline; }
+  .filters { padding-block: 0 8px; }
+  .fbtn { font-size: 12px; padding: 4px 9px; }
+  #panel { top: 24%; height: auto; display: block; overflow-y: auto; overscroll-behavior: contain; }
+  #p-body { overflow: visible; padding-bottom: 10px; }
+  .p-head { padding: 12px 14px 10px; }
+  #p-title { font-size: 1.05rem; }
+  #p-one { font-size: 13px; }
+  .p-nav { position: sticky; bottom: 0; background: var(--surface); }
+}
 
 body { margin: 0; }
 </style>
@@ -184,8 +204,8 @@ body { margin: 0; }
   <header class="top">
     <div class="brand"><span class="eyebrow">CASMI 2026 · notre copie du notebook public 0,511</span><h1>La pipeline 0,511, étape par étape</h1></div>
     <div class="tools">
-      <button type="button" class="btn" data-info="about">Légende et score</button>
-      <button type="button" class="btn" data-info="tests">Ce qu'on teste</button>
+      <button type="button" class="btn" data-info="about">Légende<span class="long"> et score</span></button>
+      <button type="button" class="btn" data-info="tests"><span class="long">Ce qu'on teste</span><span class="short">Tests</span></button>
       <button type="button" class="btn icon" id="zoomOut" aria-label="Dézoomer">−</button>
       <button type="button" class="btn icon" id="zoomIn" aria-label="Zoomer">+</button>
       <button type="button" class="btn" id="fit">Tout voir</button>
@@ -214,7 +234,7 @@ body { margin: 0; }
         <div class="chips" id="p-chips"></div>
       </div>
       <div id="p-body"></div>
-      <div class="p-nav"><button type="button" class="btn" id="p-prev">← étape précédente</button><button type="button" class="btn" id="p-next">étape suivante →</button></div>
+      <div class="p-nav"><button type="button" class="btn" id="p-prev">← <span class="long">étape </span>précédente</button><button type="button" class="btn" id="p-next"><span class="long">étape </span>suivante →</button></div>
     </aside>
   </div>
 </div>
@@ -668,7 +688,12 @@ body { margin: 0; }
   ];
   var lanesBox = [], bounds = { w: 0, h: 0 };
 
-  function layout() {
+  var V = viewport.clientWidth <= 720;
+  var GROUPS_V = [['s-input', 's-iso'], ['l-neural', 'l-fr'], ['l-aprior', 'l-vt']];
+  var BREAK_V = { 'l-neural': 1, 'l-aprior': 1, 's-out': 1 };
+  var GAP_V = { 'e-m1': 100, 'e-pc': 96, 'e-m2': 44, 's-fusion': 70 };
+
+  function positionH() {
     var y = 70;
     lanesBox = [];
     LANES.forEach(function (lane, li) {
@@ -681,58 +706,105 @@ body { margin: 0; }
         col.forEach(function (id) {
           var n = byId[id];
           n.x = ci * PX; n.y = top; n.w = W; n.h = n.el.offsetHeight; n.lane = li;
-          n.el.style.left = n.x + 'px'; n.el.style.top = n.y + 'px';
           top += n.h + ENG_GAP;
         });
       });
       lanesBox.push({ top: y, h: H });
       y += H + (GAP_AFTER[li] || 0);
     });
-    // frames
-    framesEl.innerHTML = '';
-    FRAMES.forEach(function (f) {
+    return FRAMES.map(function (f) {
       var a = lanesBox[f.lanes[0]], z = lanesBox[f.lanes[f.lanes.length - 1]];
+      return { f: f, x: -PAD, y: a.top - PAD, w: (f.cols - 1) * PX + W + 2 * PAD, h: z.top + z.h - a.top + 2 * PAD };
+    });
+  }
+
+  function positionV() {
+    var y = 100;
+    order.forEach(function (id, i) {
+      var n = byId[id];
+      if (i > 0) y += BREAK_V[id] ? 190 : (GAP_V[id] || 66);
+      n.x = 0; n.y = y; n.w = W; n.h = n.el.offsetHeight; n.lane = 0;
+      y += n.h;
+    });
+    return GROUPS_V.map(function (g, i) {
+      var a = byId[g[0]], z = byId[g[1]];
+      return { f: FRAMES[i], x: -48, y: a.y - PAD - 20, w: W + 96, h: z.y + z.h - a.y + 2 * PAD + 20 };
+    });
+  }
+
+  // one edge -> svg path + optional label
+  function route(e) {
+    var A = byId[e[0]], B = byId[e[1]], kind = e[3] || 'h', cx = W / 2;
+    var r = { label: e[2], cls: '' };
+    if (V) {
+      if (e[0] === 's-fp' && e[1].indexOf('e-') === 0) {           // left bus: one fingerprint step feeds the three engines
+        r.d = 'M0 ' + (A.y + A.h / 2) + ' H-24 V' + (B.y + B.h / 2) + ' H-2';
+        if (e[1] === 'e-m1') {
+          r.label = 'empreintes devinées : 10 226 cases (moteur 1, PubChem), 6 930 cases (moteur 2)';
+          r.lx = cx; r.ly = (A.y + A.h + B.y) / 2; r.cls = 'mid';
+        } else r.label = '';
+      } else if (kind === 'up') {
+        r.d = 'M' + cx + ' ' + A.y + ' V' + (B.y + B.h + 2); r.lx = cx; r.ly = (A.y + B.y + B.h) / 2; r.cls = 'side';
+      } else if (e[0] === 'e-m1' && e[1] === 's-fusion') {          // right bus: engine 1's list goes down to the fusion
+        r.d = 'M' + W + ' ' + (A.y + A.h / 2) + ' H' + (W + 24) + ' V' + (B.y + B.h / 2) + ' H' + (W + 2); r.label = '';
+      } else if (kind === 'ret') {                                    // between frames: down the left side, into the next card
+        var y0 = A.y + A.h;
+        r.d = 'M' + cx + ' ' + y0 + ' V' + (y0 + 24) + ' H-30 V' + (B.y + B.h / 2) + ' H-2'; r.label = '';
+      } else {
+        r.d = 'M' + cx + ' ' + (A.y + A.h) + ' V' + (B.y - 2); r.lx = cx; r.ly = (A.y + A.h + B.y) / 2; r.cls = 'side';
+      }
+      if (e[0] === 'e-m2' && e[1] === 's-fusion') r.label = '40 candidats ; la liste du moteur 1 arrive par la droite';
+      return r;
+    }
+    if (kind === 'up') {
+      var x = A.x + W / 2, y1 = A.y, y2 = B.y + B.h;
+      r.d = 'M' + x + ' ' + y1 + ' V' + (y2 + 2); r.lx = x; r.ly = (y1 + y2) / 2; r.cls = 'side';
+    } else if (kind === 'ret') {
+      var x1 = A.x + W / 2, yA = A.y + A.h, x2 = B.x + W / 2, yB = B.y;
+      var la = lanesBox[A.lane], lb = lanesBox[B.lane];
+      var ym = (la.top + la.h + lb.top) / 2;
+      r.d = 'M' + x1 + ' ' + yA + ' V' + ym + ' H' + x2 + ' V' + (yB - 2); r.lx = (x1 + x2) / 2; r.ly = ym - 6;
+    } else {
+      var sx = A.x + W, sy = A.y + A.h / 2, tx = B.x - 2, ty = B.y + B.h / 2, mx = (sx + tx) / 2;
+      r.d = Math.abs(sy - ty) < 1 ? 'M' + sx + ' ' + sy + ' H' + tx : 'M' + sx + ' ' + sy + ' C' + mx + ' ' + sy + ' ' + mx + ' ' + ty + ' ' + tx + ' ' + ty;
+      r.lx = mx; r.ly = (sy + ty) / 2 - 6;
+    }
+    return r;
+  }
+
+  function layout() {
+    world.classList.toggle('v', V);
+    var rects = V ? positionV() : positionH();
+    NODES.forEach(function (n) { n.el.style.left = n.x + 'px'; n.el.style.top = n.y + 'px'; });
+    framesEl.innerHTML = '';
+    rects.forEach(function (fr) {
       var el = document.createElement('div');
       el.className = 'frame';
-      el.style.left = (-PAD) + 'px'; el.style.top = (a.top - PAD) + 'px';
-      el.style.width = ((f.cols - 1) * PX + W + 2 * PAD) + 'px'; el.style.height = (z.top + z.h - a.top + 2 * PAD) + 'px';
-      el.innerHTML = '<div class="frame-lab"><b>' + f.title + '</b><span class="note">' + f.note + '</span><span class="score-badge">' + f.score + '</span></div>';
+      el.style.left = fr.x + 'px'; el.style.top = fr.y + 'px'; el.style.width = fr.w + 'px'; el.style.height = fr.h + 'px';
+      el.innerHTML = '<div class="frame-lab"><b>' + fr.f.title + '</b><span class="note">' + fr.f.note + '</span><span class="score-badge">' + fr.f.score + '</span></div>';
       framesEl.appendChild(el);
     });
-    // edges
     while (svg.childNodes.length > 1) svg.removeChild(svg.lastChild);
     labelsEl.innerHTML = '';
     EDGES.forEach(function (e) {
-      var A = byId[e[0]], B = byId[e[1]], kind = e[3] || 'h', d, lx, ly, side = false;
-      if (kind === 'up') {
-        var x = A.x + W / 2, y1 = A.y, y2 = B.y + B.h;
-        d = 'M' + x + ' ' + y1 + ' V' + (y2 + 2); lx = x; ly = (y1 + y2) / 2; side = true;
-      } else if (kind === 'ret') {
-        var x1 = A.x + W / 2, yA = A.y + A.h, x2 = B.x + W / 2, yB = B.y;
-        var la = lanesBox[A.lane], lb = lanesBox[B.lane];
-        var ym = (la.top + la.h + lb.top) / 2;
-        d = 'M' + x1 + ' ' + yA + ' V' + ym + ' H' + x2 + ' V' + (yB - 2); lx = (x1 + x2) / 2; ly = ym - 6;
-      } else {
-        var sx = A.x + W, sy = A.y + A.h / 2, tx = B.x - 2, ty = B.y + B.h / 2, mx = (sx + tx) / 2;
-        d = Math.abs(sy - ty) < 1 ? 'M' + sx + ' ' + sy + ' H' + tx : 'M' + sx + ' ' + sy + ' C' + mx + ' ' + sy + ' ' + mx + ' ' + ty + ' ' + tx + ' ' + ty;
-        lx = mx; ly = (sy + ty) / 2 - 6;
-      }
+      var r = route(e);
       var p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      p.setAttribute('d', d); p.setAttribute('marker-end', 'url(#ah)');
+      p.setAttribute('d', r.d); p.setAttribute('marker-end', 'url(#ah)');
       p.dataset.from = e[0]; p.dataset.to = e[1];
       svg.appendChild(p);
-      if (e[2]) {
+      if (r.label) {
         var l = document.createElement('div');
-        l.className = 'elab' + (side ? ' side' : ''); l.textContent = e[2];
-        l.style.left = lx + 'px'; l.style.top = ly + 'px';
+        l.className = 'elab' + (r.cls ? ' ' + r.cls : ''); l.textContent = r.label;
+        l.style.left = r.lx + 'px'; l.style.top = r.ly + 'px';
         labelsEl.appendChild(l);
       }
     });
     var maxX = 0, maxY = 0;
     NODES.forEach(function (n) { maxX = Math.max(maxX, n.x + W); maxY = Math.max(maxY, n.y + n.h); });
-    bounds = { x: -PAD - 30, y: 0, w: maxX + 2 * PAD + 60, h: maxY + PAD + 60 };
-    svg.setAttribute('width', bounds.w); svg.setAttribute('height', bounds.h);
+    bounds = V ? { x: -60, y: 0, w: W + 120, h: maxY + PAD + 60 } : { x: -PAD - 30, y: 0, w: maxX + 2 * PAD + 60, h: maxY + PAD + 60 };
+    svg.setAttribute('width', bounds.w + 60); svg.setAttribute('height', bounds.h);
     world.style.width = bounds.w + 'px'; world.style.height = bounds.h + 'px';
+    if (openId) select(openId);
   }
 
   // ---------- pan and zoom ----------
@@ -759,7 +831,7 @@ body { margin: 0; }
   function centerOn(n) {
     var vw = viewport.clientWidth, vh = viewport.clientHeight, narrow = vw <= 720;
     var aw = vw, ah = vh;
-    if (!panel.hidden) { if (narrow) ah = vh * 0.36; else aw = vw - panel.offsetWidth - 24; }
+    if (!panel.hidden) { if (narrow) ah = vh * 0.24; else aw = vw - panel.offsetWidth - 24; }
     var k = Math.min(Math.max(cur.k, 0.85), 1.1);
     go(aw / 2 - (n.x + W / 2) * k, ah / 2 - (n.y + n.h / 2) * k, k, 450);
   }
@@ -875,15 +947,26 @@ body { margin: 0; }
 
   // ---------- start ----------
   function fitFirst() {
-    // start on the first lane, readable; "Tout voir" shows the whole graph
-    var vw = viewport.clientWidth, w0 = 4 * PX + W + 2 * PAD + 40;
+    // start readable: on a phone the column at full width, on a wide screen the first lane; "Tout voir" shows everything
+    var vw = viewport.clientWidth;
+    if (V) {
+      var kv = Math.min(1, (vw - 8) / (W + 112));
+      go((vw - W * kv) / 2, 26 - (byId['s-input'].y - PAD - 40) * kv, kv, 0);
+      return;
+    }
+    var w0 = 4 * PX + W + 2 * PAD + 40;
     var k = Math.max(0.3, Math.min(vw / w0, 1));
     go((vw - w0 * k) / 2 + (PAD + 20) * k, 24 - (lanesBox[0].top - PAD - 20) * k, k, 0);
   }
   function start() { layout(); fitFirst(); }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(start); else start();
   if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', function () { layout(); });
-  window.addEventListener('resize', function () { closePop(); });
+  window.addEventListener('resize', function () {
+    closePop();
+    var nv = viewport.clientWidth <= 720;
+    if (nv !== V) { V = nv; layout(); fitFirst(); }
+  });
+  panel.addEventListener('scroll', function () { closePop(); });
 })();
 </script>
 
