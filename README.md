@@ -23,6 +23,7 @@ Work for the Kaggle competition [Enveda CASMI 2026](https://www.kaggle.com/compe
 | `kaggle/public_0511_aprior_sure_rank1/` | the same copy where APRIOR may swap ranks 1 and 2, only when the observed adduct pattern is at least e⁴ ≈ 55 times more likely for the rank-2 candidate (lock calibrated on the panel: 1 swap, right) |
 | `kaggle/public_0511_documentation_x1_5/`, `kaggle/public_0511_documentation_x2/` | the same copy with the three documentation weights multiplied by 1.5 (0.12 → 0.18, 0.15 → 0.225) or 2 (0.24, 0.3); halving them cost 0.027 on the public board |
 | `kaggle/public_0511_without_vt/` | the same copy with VT off and its four datasets unmounted (VT tables casmi26-vt0 / casmi26-vtlp have no public generator, an open eligibility question on the forum): the cost of a submission that is safer under the reproducibility rules |
+| `kaggle/public_0511_isomers_glacier2_iceberg1/` | the same copy where the frozen pipeline's final same-formula re-ranking (cell 49) uses ICEBERG at weight 1 and GLACIER at weight 2 (public: no ICEBERG, GLACIER 1); on the panel's isomer bench this sorts isomers better when the answer is not well documented (class-2 mix 0.631 → 0.714) |
 | `reference/public_0495/` | the public 0.495 notebook (outputs stripped) and its decoded embedded sources |
 | `docs/index.html` | interactive graph of the 0.511 pipeline (pan, zoom, click a step for its details, in French), served by GitHub Pages |
 | `src/validation.py` | scenario-A setup and evaluation helpers |
@@ -31,7 +32,7 @@ Work for the Kaggle competition [Enveda CASMI 2026](https://www.kaggle.com/compe
 | `src/library_search.py` | structure masses, streaming peak loader, spectral library search |
 | `src/plot_*.py` | spectrum plotting helpers |
 | `tools/make_nb*.py` | scripts that generate the notebooks |
-| `tools/make_0511_variant.py` | builds a kernel folder from `kaggle/public_0511/` with any combination of changes (documentation factor, APRIOR weight, APRIOR certainty lock, layers off including VT); it rebuilds the six variants already submitted with the same code |
+| `tools/make_0511_variant.py` | builds a kernel folder from `kaggle/public_0511/` with any combination of changes (documentation factor, APRIOR weight, APRIOR certainty lock, final isomer re-ranking weights, layers off including VT); it rebuilds the six variants already submitted with the same code |
 | `data/` | competition data (not versioned) |
 
 ## Setup

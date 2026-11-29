@@ -13,6 +13,9 @@ Every change is optional and they combine, so one call builds a single-change te
   --aprior-sure       APRIOR may swap ranks 1 and 2, only when the observed adduct pattern is at least
                       e^GAP times more likely for the rank-2 candidate (--aprior-gap, default 4.0 = 55x);
                       library-backed leaders stay protected (cell 19 _AP_PROTECT)
+  --final-isomers ICE,GL  weights of ICEBERG and GLACIER in the frozen pipeline's final same-formula re-ranking
+                      (frozen cell 49, metric-identity fusion). Public value: ICEBERG not used ({}), GLACIER 1.0.
+                      Example: 1,2 adds ICEBERG at weight 1 and doubles GLACIER, only in that final step.
   --off LAYER ...     switch layers off: aprior (cell 19), npx (cell 21), e180x (cell 22), vt (cell 23).
                       vt also unmounts its four datasets (tables casmi26-vt0 / casmi26-vtlp, which have no public
                       generator, and the two tier scorers casmi-scorer-x1full / casmi26-scorer-v2-model, which no
@@ -34,6 +37,7 @@ p.add_argument('--doc-factor', type=float, default=None)
 p.add_argument('--aprior-weight', type=float, default=None)
 p.add_argument('--aprior-sure', action='store_true')
 p.add_argument('--aprior-gap', type=float, default=4.0)
+p.add_argument('--final-isomers', default=None, help='ICE,GL weights in frozen cell 49, e.g. 1,2')
 p.add_argument('--off', nargs='*', default=[], choices=['aprior', 'npx', 'e180x', 'vt'])
 a = p.parse_args()
 
@@ -62,27 +66,41 @@ def num(x):
     return f'{x:.4f}'.rstrip('0').rstrip('.') if x != int(x) else f'{x:.1f}'
 
 
-# ---------- documentation weights ----------
+# ---------- frozen pipeline edits (documentation weights, final isomer re-ranking) ----------
+frozen_edits = []
 if a.doc_factor is not None:
     f = a.doc_factor
     note = f'ours: documentation x{num(f)}'
     set_text(0, replace_once(get_text(0), 'POP_W, SPEC_W, NP_W = 0.12, 0.12, 0.12',
                              f'POP_W, SPEC_W, NP_W = {num(0.12 * f)}, 0.12, 0.12  # {note}: POP_W was 0.12'))
+    frozen_edits.append(('POP_LAM, POP_UNION = 0.15, 200            # v17:', f'POP_LAM, POP_UNION = {num(0.15 * f)}, 200  # {note}, was 0.15. v17:'))
+    frozen_edits.append(('POOLPOP_MU = 0.15\\n', f'POOLPOP_MU = {num(0.15 * f)}  # {note}, was 0.15\\n'))
+    changes.append(f'documentation x{num(f)}: POP_W {num(0.12 * f)}, POP_LAM {num(0.15 * f)}, POOLPOP_MU {num(0.15 * f)}')
+if a.final_isomers is not None:
+    wi, wg = (float(x) for x in a.final_isomers.split(','))
+    frozen_edits.append(('[_form2(s) for s in _candidates], [{}, _gl], [ICE_LAM, GL_LAM], top_n=len(_candidates))',
+                         f'[_form2(s) for s in _candidates], [_ice, _gl], [{num(wi)}, {num(wg)}], top_n=len(_candidates))  '
+                         f'# ours: final isomer re-ranking with ICEBERG {num(wi)} and GLACIER {num(wg)} (public: no ICEBERG, GLACIER 1)'))
+    changes.append(f'final isomer re-ranking: ICEBERG {num(wi)}, GLACIER {num(wg)}')
+if frozen_edits:
     cell4 = get_text(4)
     pins = {t.id: ast.literal_eval(n.value) for n in ast.parse(cell4).body if isinstance(n, ast.Assign)
             for t in n.targets if isinstance(t, ast.Name) and t.id in ('FROZEN_B64', 'FROZEN_SHA256')}
     raw = base64.b64decode(pins['FROZEN_B64'])
     assert hashlib.sha256(raw).hexdigest() == pins['FROZEN_SHA256'], 'source frozen pipeline does not match its pin'
     text = raw.decode('utf-8')
-    text = replace_once(text, 'POP_LAM, POP_UNION = 0.15, 200            # v17:',
-                        f'POP_LAM, POP_UNION = {num(0.15 * f)}, 200  # {note}, was 0.15. v17:')
-    text = replace_once(text, 'POOLPOP_MU = 0.15\\n', f'POOLPOP_MU = {num(0.15 * f)}  # {note}, was 0.15\\n')
+    for old, new in frozen_edits:
+        text = replace_once(text, old, new)
     new_raw = text.encode('utf-8')
-    json.loads(new_raw)  # still a valid notebook
+    fz = json.loads(new_raw)  # still a valid notebook
+    for c in fz['cells']:
+        if c.get('cell_type') == 'code':
+            s = c['source'] if isinstance(c['source'], str) else ''.join(c['source'])
+            if not s.lstrip().startswith(('%', '!')):
+                compile(s, 'frozen cell', 'exec')
     cell4 = replace_once(cell4, pins['FROZEN_B64'], base64.b64encode(new_raw).decode('ascii'))
     cell4 = replace_once(cell4, pins['FROZEN_SHA256'], hashlib.sha256(new_raw).hexdigest())
     set_text(4, cell4)
-    changes.append(f'documentation x{num(f)}: POP_W {num(0.12 * f)}, POP_LAM {num(0.15 * f)}, POOLPOP_MU {num(0.15 * f)}')
 
 # ---------- APRIOR (cell 19) ----------
 c19 = get_text(19)
