@@ -20,6 +20,7 @@ Work for the Kaggle competition [Enveda CASMI 2026](https://www.kaggle.com/compe
 | `kaggle/public_0511_without_aprior/`, `kaggle/public_0511_without_npx/`, `kaggle/public_0511_without_e180x/` | the same copy with only one of those three layers switched off: each score minus the copy's score is that layer's own effect |
 | `kaggle/public_0511_half_documentation_weight/` | the same copy with the three documentation weights halved (PubChem channel 0.15 → 0.075, base-list re-rank 0.15 → 0.075, final prior 0.12 → 0.06) and the frozen pipeline's hash recomputed: its score minus the copy's score is the effect of trusting documentation half as much |
 | `reference/public_0495/` | the public 0.495 notebook (outputs stripped) and its decoded embedded sources |
+| `docs/index.html` | interactive graph of the 0.511 pipeline (pan, zoom, click a step for its details, in French), served by GitHub Pages |
 | `src/validation.py` | scenario-A setup and evaluation helpers |
 | `src/metric.py` | local MRR@25 (InChIKey14 after tautomer canonicalization) |
 | `src/spectra.py` | neutral mass, spectrum cleaning, greedy cosine |

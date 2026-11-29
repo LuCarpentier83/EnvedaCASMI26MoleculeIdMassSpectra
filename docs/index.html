@@ -1,0 +1,889 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Graphe navigable de la pipeline du notebook public 0,511 (Kaggle CASMI 2026)">
+<title>Pipeline 0,511 pas à pas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a pannable, zoomable canvas. The pipeline reads like lines of text: four lanes left to right, a return arrow
+   between lanes, dashed frames for the three origins (frozen pipeline, 0.495 layers, 0.511 additions). Click = side panel. */
+:root {
+  --bg: #f3f5f8; --canvas: #eef1f6; --grid: #c9d1dd; --surface: #ffffff; --sunk: #eceff4; --ink: #17202c; --muted: #536075; --line: #cfd6e0;
+  --flow: #3452c4; --flow-soft: #e3e9fb; --edge: #7b879a; --frame: rgb(255 255 255 / 0.55);
+  --rank1: #c2410c; --rank1-bg: #fdede4; --tail: #0f766e; --tail-bg: #e1f3f0;
+  --add: #7c3aed; --add-bg: #efe8fd; --score: #5f6c80; --score-bg: #e6eaf1;
+  --ours: #9a5b00; --ours-bg: #fbf0da;
+  --font-d: 'Instrument Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-b: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-m: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0d121a; --canvas: #0b1017; --grid: #222c3b; --surface: #151c27; --sunk: #1b2432; --ink: #e4e8ef; --muted: #9ba6b9; --line: #2e3a4d;
+  --flow: #8ea4ff; --flow-soft: #1f2a4a; --edge: #6d7a8f; --frame: rgb(21 28 39 / 0.55);
+  --rank1: #fb8c5c; --rank1-bg: #3a1e12; --tail: #3fd0bd; --tail-bg: #0f2f2b;
+  --add: #b896f7; --add-bg: #291e45; --score: #a3afc2; --score-bg: #1e2735;
+  --ours: #e6b34a; --ours-bg: #362a10; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0d121a; --canvas: #0b1017; --grid: #222c3b; --surface: #151c27; --sunk: #1b2432; --ink: #e4e8ef; --muted: #9ba6b9; --line: #2e3a4d;
+  --flow: #8ea4ff; --flow-soft: #1f2a4a; --edge: #6d7a8f; --frame: rgb(21 28 39 / 0.55);
+  --rank1: #fb8c5c; --rank1-bg: #3a1e12; --tail: #3fd0bd; --tail-bg: #0f2f2b;
+  --add: #b896f7; --add-bg: #291e45; --score: #a3afc2; --score-bg: #1e2735;
+  --ours: #e6b34a; --ours-bg: #362a10; color-scheme: dark; }
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-b); font-size: 15px; line-height: 1.5; overflow: hidden; }
+h1, h2, h3 { font-family: var(--font-d); margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+p { margin: 0; }
+code, .mono { font-family: var(--font-m); font-size: 0.86em; }
+a { color: var(--flow); }
+:focus-visible { outline: 2px solid var(--flow); outline-offset: 2px; }
+
+.app { height: 100%; display: grid; grid-template-rows: auto auto 1fr; }
+.top { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; padding-block: 12px 10px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.brand { display: grid; gap: 2px; min-width: 0; }
+.eyebrow { font-family: var(--font-m); font-size: 11.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+h1 { font-size: 1.35rem; font-weight: 700; line-height: 1.15; }
+.tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.btn { font: inherit; font-size: 13.5px; padding: 6px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.btn:hover { border-color: var(--flow); }
+.btn.icon { width: 34px; padding: 6px 0; font-size: 16px; line-height: 1; }
+.filters { display: flex; gap: 6px; align-items: center; overflow-x: auto; padding-block: 0 10px; scrollbar-width: thin;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.filters .lab { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.fbtn { font: inherit; font-size: 12.5px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.fbtn i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.fbtn[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+/* canvas */
+.stage { position: relative; min-height: 0; border-top: 1px solid var(--line); }
+#viewport { position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none; background-color: var(--canvas);
+  background-image: radial-gradient(var(--grid) 1.2px, transparent 1.3px); background-size: 24px 24px; }
+#viewport:active { cursor: grabbing; }
+#viewport.nozoom { overflow: auto; touch-action: auto; cursor: default; }
+#world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#viewport.nozoom #world { position: relative; }
+#edges { position: absolute; left: 0; top: 0; overflow: visible; }
+#edges path { fill: none; stroke: var(--edge); stroke-width: 2; }
+#edges path.on { stroke: var(--flow); stroke-width: 3; }
+#edges path.dimmed { opacity: 0.25; }
+.frame { position: absolute; border: 1.5px dashed var(--line); border-radius: 22px; background: var(--frame); }
+.frame-lab { position: absolute; left: 22px; top: 0; transform: translateY(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--canvas); padding: 0 10px; }
+.frame-lab b { font-family: var(--font-d); font-size: 17px; font-weight: 600; }
+.frame-lab .note { font-size: 12.5px; color: var(--muted); }
+.score-badge { font-family: var(--font-m); font-size: 12.5px; color: var(--flow); background: var(--flow-soft); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+.elab { position: absolute; transform: translate(-50%, -100%); font-family: var(--font-m); font-size: 11.5px; line-height: 1.25; color: var(--muted); background: var(--canvas); padding: 2px 5px; border-radius: 4px; max-width: 132px; text-align: center; pointer-events: none; }
+.elab.side { transform: translate(8px, -50%); text-align: left; }
+
+.node { position: absolute; width: 260px; text-align: left; font: inherit; color: inherit; background: var(--surface); border: 1.5px solid var(--line); border-radius: 12px; padding: 11px 13px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 5px; box-shadow: 0 1px 3px rgb(0 0 0 / 0.07); transition: opacity .2s, border-color .2s, box-shadow .2s; }
+.node:hover { border-color: var(--flow); }
+.node.sel { border-color: var(--flow); box-shadow: 0 0 0 4px var(--flow-soft); }
+.node.dim { opacity: 0.22; }
+.n-top { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.dot { width: 11px; height: 11px; border-radius: 50%; flex: none; background: var(--score); }
+.dot.k-io { background: var(--ink); } .dot.k-flow { background: var(--flow); } .dot.k-rank1 { background: var(--rank1); }
+.dot.k-tail { background: var(--tail); } .dot.k-add { background: var(--add); } .dot.k-score { background: var(--score); }
+.code { font-family: var(--font-m); font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.n-title { font-family: var(--font-d); font-weight: 600; font-size: 15.5px; line-height: 1.25; }
+.n-one { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+.node .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.node .chip { font-size: 10.5px; padding: 3px 7px; }
+.hint { position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); bottom: 10px; font-size: 12px; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; pointer-events: none; max-width: calc(100% - 24px); }
+
+/* chips */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; line-height: 1; padding: 4px 8px; border-radius: 999px; white-space: nowrap; font-weight: 500; }
+.chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.c-rank1 { color: var(--rank1); background: var(--rank1-bg); } .c-tail { color: var(--tail); background: var(--tail-bg); }
+.c-add { color: var(--add); background: var(--add-bg); } .c-score { color: var(--score); background: var(--score-bg); }
+.c-ours { color: var(--ours); background: var(--ours-bg); } .c-new { color: var(--flow); background: var(--flow-soft); }
+.c-new::before { border-radius: 2px; }
+
+/* side panel */
+#panel { position: absolute; top: 12px; right: max(12px, env(safe-area-inset-right, 0px)); bottom: 12px; width: min(460px, calc(100% - 24px)); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 40px rgb(0 0 0 / 0.2); display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; z-index: 5; }
+.p-head { display: grid; gap: 6px; padding: 14px 16px 12px; border-bottom: 1px solid var(--line); }
+.p-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+#p-close { font: inherit; font-size: 20px; line-height: 1; width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; flex: none; }
+#p-title { font-size: 1.2rem; font-weight: 600; }
+#p-one { color: var(--muted); font-size: 14px; }
+#p-body { overflow-y: auto; padding: 14px 16px 18px; display: grid; gap: 14px; align-content: start; overscroll-behavior: contain; }
+.p-nav { display: flex; justify-content: space-between; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); }
+.p-nav .btn:disabled { opacity: 0.35; cursor: default; }
+
+/* panel content (from the step texts) */
+.facts { display: grid; gap: 4px; margin: 0; }
+.facts dt { font-family: var(--font-m); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); padding-top: 8px; }
+.facts dt:first-child { padding-top: 0; }
+.facts dd { margin: 0; min-width: 0; }
+.facts dd ol, .facts dd ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+.ex { background: var(--sunk); border-radius: 8px; padding: 10px 12px; display: grid; gap: 6px; }
+.ex .t { font-family: var(--font-m); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.formula { font-family: var(--font-m); font-size: 12.5px; background: var(--sunk); padding: 4px 8px; border-radius: 6px; display: inline-block; max-width: 100%; overflow-x: auto; }
+.measure { color: var(--ours); }
+.out-note { color: var(--muted); font-size: 13px; }
+.toy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.toy-col { display: grid; gap: 4px; min-width: 0; }
+.toy-h { font-family: var(--font-m); font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.toy ol { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); counter-reset: r; min-width: 10rem; }
+.toy li { counter-increment: r; display: flex; gap: 8px; padding: 4px 9px; font-size: 12.5px; border-top: 1px solid var(--line); }
+.toy li:first-child { border-top: 0; }
+.toy li::before { content: counter(r); font-family: var(--font-m); color: var(--muted); width: 1.2em; flex: none; }
+.toy li.ok { font-weight: 600; }
+.toy li.ok::after { content: "bonne réponse"; margin-left: auto; padding-left: 8px; font-size: 10.5px; font-weight: 500; color: var(--tail); }
+.toy li.hl { background: var(--flow-soft); }
+.toy-arrow { font-size: 18px; color: var(--muted); }
+.hist { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; align-items: end; height: 120px; max-width: 400px; }
+.hist div { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; height: 100%; font-family: var(--font-m); font-size: 11px; color: var(--muted); }
+.hist i { display: block; width: 100%; background: var(--flow); border-radius: 3px 3px 0 0; }
+.figwrap { overflow-x: auto; }
+figure { margin: 0; display: grid; gap: 6px; }
+figcaption { font-size: 12.5px; color: var(--muted); }
+.spec { width: 100%; height: auto; color: var(--muted); }
+.spec .peaks line { stroke: var(--flow); stroke-width: 2; }
+.bar { position: relative; height: 22px; border-radius: 6px; background: var(--sunk); display: flex; overflow: hidden; }
+.bar span { display: block; height: 100%; }
+.bar .s1 { width: 46.5%; background: var(--flow); } .bar .s2 { width: 3%; background: var(--tail); } .bar .s3 { width: 1.6%; background: var(--rank1); }
+.ticks { position: relative; height: 18px; font-family: var(--font-m); font-size: 11px; color: var(--muted); }
+.ticks span { position: absolute; transform: translateX(-50%); }
+.ticks span:first-child { transform: none; } .ticks span:last-child { transform: translateX(-100%); }
+.marker { position: absolute; top: -4px; bottom: -4px; width: 0; border-left: 2px dashed var(--ink); }
+.keys { display: grid; gap: 5px; font-size: 13.5px; }
+.keys div { display: flex; gap: 8px; align-items: baseline; }
+.sw { width: 11px; height: 11px; border-radius: 3px; flex: none; transform: translateY(1px); }
+.info h3 { font-size: 1rem; margin-top: 4px; }
+.info ul { margin: 0; padding-left: 18px; display: grid; gap: 5px; }
+
+/* glossary */
+.t-btn { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: help; border-bottom: 1.5px dotted var(--flow); }
+.t-btn:hover { color: var(--flow); }
+#pop { position: fixed; z-index: 30; max-width: min(340px, calc(100vw - 24px)); background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; box-shadow: 0 8px 28px rgb(0 0 0 / 0.22); font-size: 14px; display: grid; gap: 6px; }
+#pop b { font-family: var(--font-d); font-size: 15px; }
+#pop .why { color: var(--muted); font-size: 13px; }
+
+[hidden] { display: none !important; }
+
+@media (max-width: 720px) {
+  h1 { font-size: 1.15rem; }
+  .eyebrow { display: none; }
+  #panel { top: auto; left: max(8px, env(safe-area-inset-left, 0px)); right: max(8px, env(safe-area-inset-right, 0px)); bottom: max(8px, env(safe-area-inset-bottom, 0px)); width: auto; height: 62%; }
+  .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+body { margin: 0; }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header class="top">
+    <div class="brand"><span class="eyebrow">CASMI 2026 · notre copie du notebook public 0,511</span><h1>La pipeline 0,511, étape par étape</h1></div>
+    <div class="tools">
+      <button type="button" class="btn" data-info="about">Légende et score</button>
+      <button type="button" class="btn" data-info="tests">Ce qu'on teste</button>
+      <button type="button" class="btn icon" id="zoomOut" aria-label="Dézoomer">−</button>
+      <button type="button" class="btn icon" id="zoomIn" aria-label="Zoomer">+</button>
+      <button type="button" class="btn" id="fit">Tout voir</button>
+    </div>
+  </header>
+  <div class="filters" role="group" aria-label="Mettre en avant">
+    <span class="lab">Mettre en avant :</span>
+    <button type="button" class="fbtn" data-f="all" aria-pressed="true">tout</button>
+    <button type="button" class="fbtn" data-f="rank1" aria-pressed="false"><i style="background:var(--rank1)"></i>peut changer la place 1</button>
+    <button type="button" class="fbtn" data-f="tail" aria-pressed="false"><i style="background:var(--tail)"></i>couche qui ne touche pas la place 1</button>
+    <button type="button" class="fbtn" data-f="add" aria-pressed="false"><i style="background:var(--add)"></i>ajoute des candidats</button>
+    <button type="button" class="fbtn" data-f="score" aria-pressed="false"><i style="background:var(--score)"></i>prépare une note</button>
+    <button type="button" class="fbtn" data-f="new" aria-pressed="false"><i style="background:var(--flow);border-radius:2px"></i>ajoutée par le 0,511</button>
+    <button type="button" class="fbtn" data-f="ours" aria-pressed="false"><i style="background:var(--ours)"></i>mesurée ou testée par nous</button>
+  </div>
+  <div class="stage">
+    <div id="viewport" aria-label="Graphe de la pipeline : glisser pour se déplacer, molette ou pincement pour zoomer">
+      <div id="world"><svg id="edges" aria-hidden="true"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" style="fill:var(--edge);stroke:none"/></marker><marker id="ah-on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" style="fill:var(--flow);stroke:none"/></marker></defs></svg><div id="frames"></div><div id="labels"></div><div id="nodes"></div></div>
+    </div>
+    <p class="hint">Glisse pour te déplacer · molette ou pincement pour zoomer · clique sur une case pour son détail</p>
+    <aside id="panel" hidden aria-labelledby="p-title">
+      <div class="p-head">
+        <div class="p-row"><span class="code" id="p-code"></span><button type="button" id="p-close" aria-label="Fermer le détail">×</button></div>
+        <h2 id="p-title"></h2>
+        <p id="p-one"></p>
+        <div class="chips" id="p-chips"></div>
+      </div>
+      <div id="p-body"></div>
+      <div class="p-nav"><button type="button" class="btn" id="p-prev">← étape précédente</button><button type="button" class="btn" id="p-next">étape suivante →</button></div>
+    </aside>
+  </div>
+</div>
+<div id="pop" role="dialog" aria-live="polite" hidden><b id="pop-t"></b><span id="pop-d"></span><span class="why" id="pop-w"></span></div>
+
+<template id="t-s-input">
+      <dl class="facts">
+        <dt>Ce que c'est</dt>
+        <dd>Chaque molécule a été cassée dans un spectromètre de masse. Chaque mesure donne un <button type="button" class="t-btn" data-g="spectre">spectre</button> : la liste des morceaux obtenus, chacun avec sa masse et son intensité (un <button type="button" class="t-btn" data-g="pic">pic</button>). Une molécule a plusieurs spectres parce qu'on l'a cassée à plusieurs <button type="button" class="t-btn" data-g="energie">énergies de collision</button>, ou avec plusieurs <button type="button" class="t-btn" data-g="adduit">adduits</button>.</dd>
+        <dt>Combien</dt>
+        <dd><div class="hist num" role="img" aria-label="Nombre de molécules selon leur nombre de spectres : 55 en ont 1, 97 en ont 2, 99 en ont 3, 106 en ont 4, 24 en ont 5, 14 en ont 6, 2 en ont 7, 2 en ont 8, 1 en a 9.">
+          <div><span>55</span><i style="height:40px"></i>1</div><div><span>97</span><i style="height:71px"></i>2</div><div><span>99</span><i style="height:73px"></i>3</div><div><span>106</span><i style="height:78px"></i>4</div><div><span>24</span><i style="height:18px"></i>5</div><div><span>14</span><i style="height:10px"></i>6</div><div><span>2</span><i style="height:2px"></i>7</div><div><span>2</span><i style="height:2px"></i>8</div><div><span>1</span><i style="height:2px"></i>9</div>
+        </div>
+        <span class="out-note">Nombre de molécules (en haut) selon leur nombre de spectres (en bas). 987 spectres en mode positif, 226 en négatif ; un spectre a de 4 à 3 259 pics (230 au milieu).</span></dd>
+        <dt>Exemple réel</dt>
+        <dd><div class="ex"><span class="t">molécule m_01e922</span>
+          <p>3 spectres, tous avec l'adduit [M+H]+ : à 40 eV (31 pics), à 60 eV (28 pics), et un mélange 20-40-60 eV (80 pics). Le <button type="button" class="t-btn" data-g="precurseur">précurseur</button> pèse 250,1444, donc la <button type="button" class="t-btn" data-g="masse">masse neutre</button> vaut 250,1444 − 1,0073 = <b>249,1371 Da</b>.</p>
+          <div class="figwrap"><figure>
+            <svg class="spec" viewBox="0 0 580 182" role="img" aria-label="Spectre à 40 eV de la molécule m_01e922 : un pic dominant à m/z 136,04, quelques pics moyens à 108, 137 et 80, et le précurseur à 250,14.">
+              <line x1="40" y1="140" x2="540" y2="140" stroke="currentColor"/>
+              <g fill="currentColor" font-size="11" font-family="IBM Plex Mono, monospace" text-anchor="middle">
+                <text x="40" y="156">60</text><text x="140" y="156">100</text><text x="240" y="156">140</text><text x="340" y="156">180</text><text x="440" y="156">220</text><text x="540" y="156">260</text>
+                <text x="290" y="176">m/z (masse du morceau, en Da)</text>
+              </g>
+              <g class="peaks"><line x1="60.1" y1="140" x2="60.1" y2="137.5"/><line x1="62.7" y1="140" x2="62.7" y2="137.5"/><line x1="82.6" y1="140" x2="82.6" y2="137.5"/><line x1="85.1" y1="140" x2="85.1" y2="137.5"/><line x1="90.1" y1="140" x2="90.1" y2="129.2"/><line x1="90.2" y1="140" x2="90.2" y2="137.5"/><line x1="92.6" y1="140" x2="92.6" y2="137.5"/><line x1="92.6" y1="140" x2="92.6" y2="137.5"/><line x1="92.6" y1="140" x2="92.6" y2="137.5"/><line x1="132.7" y1="140" x2="132.7" y2="137.5"/><line x1="132.8" y1="140" x2="132.8" y2="137.5"/><line x1="135.3" y1="140" x2="135.3" y2="137.5"/><line x1="160.1" y1="140" x2="160.1" y2="120.0"/><line x1="160.1" y1="140" x2="160.1" y2="137.5"/><line x1="162.6" y1="140" x2="162.6" y2="137.5"/><line x1="182.7" y1="140" x2="182.7" y2="137.5"/><line x1="222.7" y1="140" x2="222.7" y2="137.5"/><line x1="230.1" y1="140" x2="230.1" y2="137.5"/><line x1="230.1" y1="140" x2="230.1" y2="18.0"/><line x1="230.1" y1="140" x2="230.1" y2="137.5"/><line x1="232.6" y1="140" x2="232.6" y2="137.5"/><line x1="232.6" y1="140" x2="232.6" y2="127.5"/><line x1="232.6" y1="140" x2="232.6" y2="137.5"/><line x1="235.1" y1="140" x2="235.1" y2="137.5"/><line x1="235.1" y1="140" x2="235.1" y2="137.5"/><line x1="235.1" y1="140" x2="235.1" y2="137.5"/><line x1="240.3" y1="140" x2="240.3" y2="137.5"/><line x1="292.7" y1="140" x2="292.7" y2="137.5"/><line x1="300.2" y1="140" x2="300.2" y2="137.5"/><line x1="367.9" y1="140" x2="367.9" y2="137.5"/><line x1="447.8" y1="140" x2="447.8" y2="137.5"/></g>
+              <line x1="515.4" y1="140" x2="515.4" y2="40" stroke="currentColor" stroke-dasharray="3 3"/>
+              <g fill="currentColor" font-size="11" font-family="IBM Plex Mono, monospace">
+                <text x="236" y="13" text-anchor="middle">136,04 (100 %)</text>
+                <text x="166" y="114" text-anchor="middle">108,05</text>
+                <text x="94" y="124" text-anchor="middle">80,05</text>
+                <text x="511" y="36" text-anchor="end">précurseur 250,14</text>
+              </g>
+            </svg>
+            <figcaption>Le vrai spectre à 40 eV de m_01e922. Hauteur = intensité, le plus grand pic vaut 100 %. Le pic à 136,04 porte à lui seul 68 % de toute l'intensité.</figcaption>
+          </figure></div>
+        </div></dd>
+        <dt>Ce qui sort</dt>
+        <dd>Pour chaque molécule : ses spectres et sa masse neutre. Tout le reste de la pipeline cherche la structure qui va avec.</dd>
+      </dl>
+    </template>
+<template id="t-s-fp">
+      <dl class="facts">
+        <dt>Pourquoi</dt>
+        <dd>Une <button type="button" class="t-btn" data-g="empreinte">empreinte</button> est une liste de 2 048 cases à 0 ou 1. Chaque case répond à une question sur la structure, par exemple « a-t-elle un cycle avec un OH ? ». Pour un candidat dont on connaît la structure, on la calcule exactement. Pour notre molécule inconnue, il faut la deviner à partir du spectre.</dd>
+        <dt>Ce qui se passe</dt>
+        <dd><ol><li><button type="button" class="t-btn" data-g="fpnet">FPNet</button> lit les pics du spectre.</li>
+          <li>Pour chacune des 2 048 cases, il donne une note : positive = « ce morceau est probablement là », négative = « probablement absent ».</li>
+          <li>Note d'un candidat = somme des notes des cases que ce candidat possède.</li></ol></dd>
+        <dt>Exemple jouet</dt>
+        <dd><div class="ex"><span class="t">3 cases au lieu de 2 048</span>
+          <p>FPNet prédit : « cycle avec un OH » <b>+2,1</b> ; « sucre » <b>+1,5</b> ; « azote portant un méthyle » <b>−2,0</b>.</p>
+          <p>Un candidat qui a le cycle et le sucre obtient 2,1 + 1,5 = <b>3,6</b>. Un candidat qui a le cycle et l'azote méthylé obtient 2,1 − 2,0 = <b>0,1</b>. Le premier passe devant.</p></div></dd>
+        <dt>Ce qui sort</dt>
+        <dd>Une empreinte devinée par molécule. C'est la brique commune : les trois moteurs s'en servent pour noter leurs candidats.</dd>
+      </dl>
+    </template>
+<template id="t-e-m1"><dl class="facts">
+        <dt>Où il cherche</dt>
+        <dd>Dans 710 701 structures : toutes celles de l'entraînement, plus la base <button type="button" class="t-btn" data-g="coconut">COCONUT</button> de <button type="button" class="t-btn" data-g="pn">produits naturels</button>. Il ne garde que celles dont la masse tombe à ±10 <button type="button" class="t-btn" data-g="ppm">ppm</button> de la masse neutre (30 ppm si la fenêtre est vide).</dd>
+        <dt>Exemple réel</dt>
+        <dd><div class="ex"><span class="t">m_01e922, masse neutre 249,1371 Da</span><p>±10 ppm = ±0,0025 Da, donc la fenêtre va de 249,1346 à 249,1396 Da. Rien que parmi les 277 566 structures de l'entraînement, <b>71</b> tombent dedans. Il faut ensuite les départager.</p></div></dd>
+        <dt>Il invente aussi</dt>
+        <dd>Des <button type="button" class="t-btn" data-g="cousin">cousins</button>. Il prend des molécules connues dont le spectre ressemble au nôtre et leur applique un petit changement chimique dont la masse comble l'écart : +O (+15,995 Da), +glucose (+162,053 Da), −CH₂ (−14,016 Da). Il peut ainsi proposer une molécule que personne n'a jamais mesurée.</dd>
+        <dt>Comment il classe</dt>
+        <dd>Pour chaque candidat il réunit des indices : accord avec l'empreinte devinée, ressemblance avec les spectres de la <button type="button" class="t-btn" data-g="biblio">bibliothèque</button>, part des pics expliquée par ses morceaux, lien avec les molécules au spectre proche. Un <button type="button" class="t-btn" data-g="lightgbm">LightGBM</button> combine ces indices (4 modèles moyennés), entraîné à mettre la bonne structure en tête.</dd>
+        <dt>Dernière touche</dt>
+        <dd>La <button type="button" class="t-btn" data-g="doc">documentation</button> : <span class="formula">note = <button type="button" class="t-btn" data-g="z">z</button>(score) + 0,15 × documentation</span>. Les cousins inventés gardent leur place. Cette touche a valu +0,010 au classement public.
+          <div class="ex" style="margin-top:8px"><span class="t">exemple chiffré</span><p>Une molécule à 2 000 fiches PubChem et 300 articles : ln(2 001) + ln(301) = 7,6 + 5,7 = 13,3, bonus 0,15 × 13,3 = <b>2,0</b>. Un isomère rare à 3 fiches et 0 article : ln 4 = 1,4, bonus <b>0,2</b>. La molécule connue prend 1,8 écart-type d'avance.</p></div></dd>
+        <dt>Ce qui sort</dt>
+        <dd>Ses 60 meilleurs candidats, classés.</dd>
+        <dt>Testé par nous</dt>
+        <dd class="measure">Poids 0,15 → 0,075 dans la soumission « documentation à moitié » (en calcul).</dd>
+      </dl></template>
+<template id="t-e-pc"><dl class="facts">
+        <dt>Ces structures</dt>
+        <dd><button type="button" class="t-btn" data-g="pubchem">PubChem</button> est la plus grande base publique de molécules : 105 875 489 structures, tout ce qui a été enregistré un jour (médicaments, produits naturels, produits de synthèse). La plupart n'ont jamais été mesurées au spectromètre : on ne peut les juger que par l'empreinte et par la documentation.</dd>
+        <dt>Ce qui se passe</dt>
+        <dd><ol><li>Les structures sont triées par masse. La fenêtre à ±10 ppm en contient souvent des milliers.</li>
+          <li>Une note rapide, sur une partie des cases de l'empreinte, garde les 5 000 meilleures.</li>
+          <li>La note complète les reclasse.</li>
+          <li>Ne restent que celles absentes de la réserve du moteur 1 (déjà traitées là-bas), jusqu'à 25.</li>
+          <li><span class="formula">note = z(empreinte) + 0,15 × documentation</span>, plus un bonus pour les produits naturels connus.</li></ol></dd>
+        <dt>Insertion prudente</dt>
+        <dd>Ses candidats ne forment pas une liste à part : ils sont <b>intercalés dans la liste du moteur 1</b>.
+          <ul><li>Si la bibliothèque a déjà un très bon match (<button type="button" class="t-btn" data-g="cosinus">cosinus</button> ≥ 0,9), PubChem reste dehors.</li>
+          <li>Sinon, ses candidats vont aux places 2, 4, 6, 8, 10 (ou 4, 8, 12, 16, 20 s'il est moins sûr).</li>
+          <li>Il ne prend la place 1 que s'il est nettement meilleur.</li></ul>
+          <div class="toy" style="margin-top:8px">
+            <div class="toy-col"><span class="toy-h">moteur 1</span><ol><li>candidat a</li><li>candidat b</li><li>candidat c</li></ol></div>
+            <div class="toy-col"><span class="toy-h">PubChem</span><ol><li>candidat p</li><li>candidat q</li></ol></div>
+            <span class="toy-arrow">→</span>
+            <div class="toy-col"><span class="toy-h">liste intercalée</span><ol><li>candidat a</li><li class="hl">candidat p</li><li>candidat b</li><li class="hl">candidat q</li><li>candidat c</li></ol></div>
+          </div></dd>
+        <dt>Mesuré par nous</dt>
+        <dd class="measure">Sur le <button type="button" class="t-btn" data-g="panel">panel</button> (246 molécules), la documentation pèse énormément : MRR 0,413 sans elle, 0,782 à 0,075, 0,847 à 0,15 (valeur actuelle). Mais le panel ne contient que des molécules connues, donc il favorise la documentation. Test au classement : poids 0,15 → 0,075 (en calcul).</dd>
+        <dt>Ce qui sort</dt>
+        <dd>Jusqu'à 25 candidats, glissés dans la liste du moteur 1.</dd>
+      </dl></template>
+<template id="t-e-m2"><dl class="facts">
+        <dt>L'idée</dt>
+        <dd>Notre molécule n'a sans doute jamais été mesurée, mais ses cousins oui. Si leurs spectres ressemblent au nôtre, la réponse ressemble probablement à leurs structures. On appelle ces cousins des <b>analogues</b> : des molécules connues dont le spectre ressemble à celui de <b>notre</b> molécule.</dd>
+        <dt>Ce qui se passe</dt>
+        <dd><ol><li>Il cherche dans la bibliothèque les spectres d'<b>autres</b> molécules qui ressemblent au nôtre, avec une masse jusqu'à ±200 Da de la nôtre. Il compare avec le <button type="button" class="t-btn" data-g="cosmod">cosinus modifié</button>, qui accepte les pics décalés de la différence de masse.</li>
+          <li>Il prend les empreintes de ces analogues, pondérées par leur ressemblance au cube : les meilleurs comptent beaucoup plus.</li>
+          <li>Un candidat (pris dans l'entraînement, COCONUT, ChEBI, LIPID MAPS ou PubChemLite) gagne s'il ressemble aux meilleurs analogues (<button type="button" class="t-btn" data-g="tanimoto">Tanimoto</button>).</li></ol></dd>
+        <dt>Exemple</dt>
+        <dd><div class="ex"><span class="t">exemple chiffré</span>
+          <p>Notre spectre ressemble à celui de la quercétine (302,04 Da), mais décalé de +162 Da. Réponse probable : la quercétine avec un sucre (464,10 Da), un cousin.</p>
+          <p>Pondération au cube : un analogue ressemblant à 0,9 pèse 0,9³ = <b>0,73</b> ; un analogue à 0,6 pèse 0,6³ = <b>0,22</b>, trois fois moins.</p></div></dd>
+        <dt>Aussi</dt>
+        <dd>Une recherche directe dans la bibliothèque et le <button type="button" class="t-btn" data-g="metfrag">MetFrag allégé</button>. Deux LightGBM mélangés à 0,88 / 0,12 font le classement.</dd>
+        <dt>Ce qui sort</dt>
+        <dd>Ses 40 meilleurs candidats, classés.</dd>
+      </dl></template>
+<template id="t-s-fusion"><dl class="facts">
+      <dt>Le problème</dt>
+      <dd>Un « 3,2 » du moteur 1 et un « 0,8 » du moteur 2 ne se comparent pas : chaque moteur a sa propre échelle. Le rang, lui, veut dire la même chose partout : 1er, 2e, 3e…</dd>
+      <dt>La règle</dt>
+      <dd><span class="formula">note = 1/(3 + rang moteur 1) + 0,6/(3 + rang moteur 2)</span><br>Absent d'une liste = 0 pour cette liste. Le « +3 » empêche la place 1 d'écraser tout le reste ; le 0,6 donne un peu moins de poids au moteur 2. C'est la <button type="button" class="t-btn" data-g="rrf">fusion par rangs</button>.</dd>
+      <dt>Exemple</dt>
+      <dd><div class="ex"><span class="t">exemple chiffré</span>
+        <p>Candidat « seul fan » : 1er du moteur 1, absent du moteur 2 → 1/4 = <b>0,25</b>.<br>Candidat « consensus » : 2e du moteur 1, 1er du moteur 2 → 1/5 + 0,6/4 = 0,20 + 0,15 = <b>0,35</b>.</p>
+        <p>Le consensus passe devant : deux avis d'accord battent un seul avis enthousiaste.</p></div></dd>
+      <dt>Ce qui sort</dt>
+      <dd>Une seule liste par molécule.</dd>
+    </dl></template>
+<template id="t-s-iso"><dl class="facts">
+      <dt>Pourquoi</dt>
+      <dd>Les <button type="button" class="t-btn" data-g="isomere">isomères</button> ont exactement les mêmes atomes. Ni la masse ni, souvent, l'empreinte ne les séparent. Ce qui change, c'est la façon dont ils se cassent.</dd>
+      <dt>Ce qui se passe</dt>
+      <dd><ol><li>Parmi les candidats de même formule, <button type="button" class="t-btn" data-g="glacier">GLACIER</button> et ICEBERG simulent le spectre de chaque structure : le chemin inverse, structure → spectre.</li>
+        <li>On compare chaque spectre simulé au vrai (cosinus) et on reclasse les isomères.</li>
+        <li>Sans simulation disponible, le MetFrag allégé prend le relais.</li>
+        <li>Puis : doublons retirés (même <button type="button" class="t-btn" data-g="inchikey">InChIKey14</button> = même réponse pour la note), liste complétée jusqu'à 25, et le 1er du moteur 2 mis en place 2 s'il n'est pas déjà 1er.</li></ol></dd>
+      <dt>Exemple jouet</dt>
+      <dd><div class="toy">
+        <div class="toy-col"><span class="toy-h">avant</span><ol><li>isomère x (simulé : 0,42)</li><li class="ok">isomère y (simulé : 0,71)</li><li>autre formule</li></ol></div>
+        <span class="toy-arrow">→</span>
+        <div class="toy-col"><span class="toy-h">après</span><ol><li class="ok hl">isomère y (simulé : 0,71)</li><li class="hl">isomère x (simulé : 0,42)</li><li>autre formule</li></ol></div></div></dd>
+      <dt>Mesuré par nous</dt>
+      <dd class="measure">Notebook 07, sur le panel de 250 produits naturels : GLACIER fait passer de 0,848 à 0,885 (+0,037). ICEBERG n'ajoute rien par-dessus.</dd>
+      <dt>Ce qui sort</dt>
+      <dd>25 candidats classés par molécule.</dd>
+    </dl></template>
+<template id="t-l-neural"><dl class="facts">
+      <dt>Ce qui se passe</dt>
+      <dd><ol><li>Un <button type="button" class="t-btn" data-g="transformer">transformer</button> lit jusqu'à 96 pics et donne à chaque candidat une note de compatibilité avec le spectre.</li>
+        <li>On note n le rang d'un candidat selon ce réseau, et b son rang dans la liste reçue.</li>
+        <li>Place 1 : le candidat qui a le meilleur <span class="formula">1/(3+b) + 0,25/(3+n)</span>.</li>
+        <li>Places 2 à 25 : rangées par <span class="formula">1/(3+b) + 0,75/(3+n)</span>. Le réseau y pèse trois fois plus.</li></ol></dd>
+      <dt>Exemple</dt>
+      <dd><div class="ex"><span class="t">exemple chiffré</span><p>Le leader (b = 1) que le réseau classe 5e : 1/4 + 0,25/8 = <b>0,281</b>. Le 2e (b = 2) que le réseau classe 1er : 1/5 + 0,25/4 = <b>0,263</b>. Le leader garde sa place : il faut un fort désaccord pour la lui prendre.</p></div></dd>
+      <dt>Ajout du 0,511</dt>
+      <dd>Le réseau public est remplacé par une version entraînée plus longtemps par l'auteur du 0,511 (nom : v80).</dd>
+      <dt>Effet</dt>
+      <dd>Les auteurs notent 0,477 avec ces poids, contre 0,465 sans ce réseau.</dd>
+      <dt>Ce qui sort</dt>
+      <dd>La liste réordonnée, et la note du réseau pour chaque candidat (reprise par la note finale).</dd>
+    </dl></template>
+<template id="t-l-frag"><dl class="facts">
+      <dt>Ce qui se passe</dt>
+      <dd><ol><li>On coupe 1 ou 2 liaisons du candidat et on calcule la masse de chaque morceau, à quelques hydrogènes près (le <button type="button" class="t-btn" data-g="metfrag">MetFrag allégé</button>).</li>
+        <li>Chaque pic du spectre qui tombe à moins de 0,005 Da d'un morceau est « expliqué ».</li>
+        <li>Note = part de l'intensité totale qui est expliquée. Un morceau qui demande 2 coupures compte 0,6 au lieu de 1.</li>
+        <li>Si un isomère du leader explique nettement mieux, il est proposé comme nouveau leader. La note finale (deux cases plus loin) applique ce choix.</li></ol></dd>
+      <dt>Exemple réel</dt>
+      <dd><div class="ex"><span class="t">m_01e922</span><p>Le pic à 136,04 porte 68 % de l'intensité. Un candidat dont un morceau pèse 136,04 une fois chargé explique déjà au moins 68 % du spectre. Un isomère qui n'a pas ce morceau part avec un énorme retard.</p></div></dd>
+      <dt>Effet</dt>
+      <dd>Ses auteurs mesurent +0,065 de MRR sur un panel de 241 isomères (forum du concours).</dd>
+      <dt>Ce qui sort</dt>
+      <dd>Un leader proposé par molécule, et la liste inchangée.</dd>
+    </dl></template>
+<template id="t-l-mass"><dl class="facts">
+      <dt>Ce qui se passe</dt>
+      <dd>L'appareil du test (un <button type="button" class="t-btn" data-g="timstof">timsTOF</button>) se trompe en moyenne de −1,5 ppm. Autour de ce centre, ±3 ppm sont gratuits. Au-delà, la pénalité grandit jusqu'à 0,15 point, atteinte à 8 ppm du centre. Les isomères ont exactement la même masse : seuls les candidats d'une autre formule sont touchés.</dd>
+      <dt>Exemple</dt>
+      <dd><div class="ex"><span class="t">m_01e922, masse neutre 249,1371 Da</span><p>Candidat à 249,1368 Da : −1,2 ppm, à 0,3 ppm du centre → aucune pénalité.<br>Candidat à 249,1392 Da : +8,4 ppm, à 9,9 ppm du centre → pénalité pleine, 0,15.</p></div></dd>
+      <dt>Ce qui sort</dt>
+      <dd>Une table de pénalités. La note finale et la règle de masse s'en servent.</dd>
+    </dl></template>
+<template id="t-l-final"><dl class="facts">
+      <dt>Place 1</dt>
+      <dd>Si la vérification par fragments a trouvé un meilleur leader, il passe 1er et l'ancien leader est épinglé en place 2.</dd>
+      <dt>Places 2 à 25</dt>
+      <dd>Rangées par l'ordre du réseau + 0,12 × documentation + 0,12 × bonus de bibliothèque (seulement si le meilleur match atteint 0,78) + 0,12 × bonus produit naturel − pénalité de masse.</dd>
+      <dt>Ménage</dt>
+      <dd>Les doublons sont retirés : deux <button type="button" class="t-btn" data-g="stereo">stéréoisomères</button> ont la même InChIKey14 et comptent comme la même réponse, donc en garder deux gaspille une place. Les places vides sont remplies par d'autres candidats notés, puis par des produits naturels <button type="button" class="t-btn" data-g="lotus">LOTUS</button> de la bonne masse.</dd>
+      <dt>Effet</dt>
+      <dd>0,480 d'après le code du notebook.</dd>
+      <dt>Testé par nous</dt>
+      <dd class="measure">Documentation 0,12 → 0,06 dans la soumission « documentation à moitié » (en calcul).</dd>
+    </dl></template>
+<template id="t-l-massrule"><dl class="facts">
+      <dt>Conditions</dt>
+      <dd><ul><li>Le leader est à plus de 5 ppm du centre (−1,5 ppm).</li><li>Un candidat en place 2 ou 3 est à moins de 3 ppm du centre.</li><li>Aucun match de bibliothèque ≥ 0,9 ne confirme le leader.</li></ul>
+        Les vraies structures tombent à plus de 5 ppm dans environ 2 % des spectres de produits naturels : un leader aussi loin est suspect.</dd>
+      <dt>Exemple jouet</dt>
+      <dd><div class="toy">
+        <div class="toy-col"><span class="toy-h">avant</span><ol><li>leader à +4,5 ppm</li><li class="ok">candidat à −1,0 ppm</li><li>candidat à −2,0 ppm</li></ol></div>
+        <span class="toy-arrow">→</span>
+        <div class="toy-col"><span class="toy-h">après</span><ol><li class="ok hl">candidat à −1,0 ppm</li><li class="hl">leader à +4,5 ppm</li><li>candidat à −2,0 ppm</li></ol></div></div>
+        <span class="out-note">+4,5 ppm est à 6 ppm du centre, au-delà des 5 tolérés ; −1,0 ppm n'est qu'à 0,5 ppm.</span></dd>
+    </dl></template>
+<template id="t-l-net"><dl class="facts">
+      <dt>Ce qui se passe</dt>
+      <dd><ol><li>Deux molécules du test sont reliées si deux de leurs spectres, avec le même adduit, ont un cosinus modifié ≥ 0,6 avec au moins 6 pics communs.</li>
+        <li>Chaque voisin prête les 5 premiers candidats de sa liste, pondérés par 1/rang.</li>
+        <li>Note réseau d'un candidat = somme sur les voisins de (cosinus⁴ × ressemblance Tanimoto aux candidats prêtés).</li>
+        <li>La liste est reclassée par <span class="formula">z(−log rang) + 0,35 × z(note réseau)</span>. La place 1 reste figée.</li></ol>
+        Ajouts de la version utilisée : des structures connues de l'entraînement servent aussi de voisins ; un lien compte moins si la différence de masse n'est pas une modification chimique plausible ; deux tours de propagation au lieu d'un.</dd>
+      <dt>Exemple</dt>
+      <dd><div class="ex"><span class="t">exemple chiffré</span><p>Puissance 4 : un voisin à cosinus 0,9 pèse 0,9⁴ = <b>0,66</b> ; un voisin à 0,6 pèse 0,6⁴ = <b>0,13</b>, cinq fois moins. Seuls les voisins très proches comptent vraiment.</p></div></dd>
+      <dt>Effet</dt>
+      <dd>+0,004 puis +0,001 au classement public (0,490 → 0,494 → 0,495). Pour rappel, +0,004 = une seule molécule qui passe de 2e à 1re.</dd>
+    </dl></template>
+<template id="t-l-extlib"><dl class="facts">
+      <dt>Les sources</dt>
+      <dd>198 464 spectres tirés de <button type="button" class="t-btn" data-g="gnps">GNPS</button> (117 lignes issues de NIST retirées, car sous licence), plus la bibliothèque MassBank : 322 624 spectres de molécules connues.</dd>
+      <dt>La règle</dt>
+      <dd>Précurseur à ≤ 10 ppm, même mode, cosinus ≥ 0,80 (calculé sur les racines carrées des intensités, pour que les petits pics comptent aussi), au moins 4 pics communs → la structure de référence passe en place 1. Si la pipeline a déjà un match ≥ 0,90 dans sa propre bibliothèque, on ne touche à rien.</dd>
+      <dt>Exemple</dt>
+      <dd><div class="ex"><span class="t">ce que ça rapporte</span><p>Un match veut dire que quelqu'un a déjà mesuré cette molécule. Si elle était 2e (0,5 point pour cette molécule), elle passe 1re (1 point). Sur environ 125 molécules publiques : +0,004.</p></div></dd>
+      <dt>Effet</dt>
+      <dd>Comprise dans le 0,487 du notebook de base sur lequel le 0,495 est construit.</dd>
+    </dl></template>
+<template id="t-l-p5"><dl class="facts">
+      <dt>Ce qui se passe</dt>
+      <dd>Le moteur 1 fabrique ses cousins à partir de 6 molécules « parents », des analogues au spectre proche. Ici, on met d'abord les analogues dont l'écart de masse avec notre molécule correspond à une modification connue. Les cousins venus de parents nouveaux sont insérés à leur rang, entre 3 et 25, s'ils ne sont pas déjà dans la liste. Les places 1 et 2 ne bougent pas.</dd>
+      <dt>Exemple</dt>
+      <dd><div class="ex"><span class="t">exemple chiffré</span><p>Analogue de 300,00 Da, notre molécule à 462,05 Da : écart 162,05 Da, la masse d'un glucose. Cet analogue passe parmi les parents, et « analogue + glucose » devient un candidat.</p></div></dd>
+      <dt>Effet</dt>
+      <dd>+0,002 au classement public (0,488 → 0,490).</dd>
+    </dl></template>
+<template id="t-l-fr"><dl class="facts">
+      <dt>Ce qui se passe</dt>
+      <dd>FRNet note chaque candidat à partir des fragments qui expliquent les pics. Ses poids ont été entraînés sur l'entraînement du concours. Les notes sont recentrées sur la liste (z), puis les places 3 et suivantes sont rangées par <span class="formula">−rang + 3 × z</span>. Les places 1 et 2 sont figées. Dans le 0,511, il tourne après les nouveaux cousins, donc il les reclasse aussi.</dd>
+      <dt>Exemple</dt>
+      <dd><div class="ex"><span class="t">exemple chiffré</span><p>Un candidat 9e avec z = +2 : −9 + 6 = <b>−3</b>. Un candidat 5e avec z = −0,5 : −5 − 1,5 = <b>−6,5</b>. Le 9e passe devant le 5e.</p></div></dd>
+      <dt>Effet</dt>
+      <dd>+0,001 au classement public (0,487 → 0,488), ce qui peut être du bruit.</dd>
+    </dl></template>
+<template id="t-l-aprior"><dl class="facts">
+      <dt>Ce qui se passe</dt>
+      <dd><ol><li>Un LightGBM apprend, sur 60 000 molécules d'<button type="button" class="t-btn" data-g="e180">enveda-180</button> (même appareil que le test), la probabilité de voir chaque adduit ([M+H]+, [M−H]−, formiate, [M+Na]+) selon la structure.</li>
+        <li>Pour chaque candidat : <button type="button" class="t-btn" data-g="loglik">log-vraisemblance</button> du motif d'adduits réellement observé.</li>
+        <li>Places 2 à 25 rangées par <span class="formula">−1,5 × ln(rang) + 0,5 × log-vraisemblance</span>. La place 1 ne bouge jamais.</li></ol></dd>
+      <dt>Exemple</dt>
+      <dd><div class="ex"><span class="t">nos mesures sur l'entraînement</span><p>Parmi les molécules vues seulement en positif, 7,8 % portent un acide ; parmi celles vues seulement en négatif, 56,5 %. m_01e922 n'est vue qu'en [M+H]+ : un candidat acide y perd des places.</p><p>Dans le test : 276 molécules vues seulement en positif, 97 dans les deux modes, 27 seulement en négatif.</p></div></dd>
+      <dt>Mesuré par nous</dt>
+      <dd class="measure">Sur le panel : aucun effet (0,9047 contre 0,9058), le laisser toucher la place 1 n'aide pas. Avec NPX et E180X : +0,012 au classement. Soumission où elle est seule coupée : 59099890 (en calcul).</dd>
+    </dl></template>
+<template id="t-l-uniq"><dl class="facts">
+      <dt>Pourquoi</dt>
+      <dd>Chaque molécule est classée seule, et le réseau de voisins tire les molécules proches vers les mêmes réponses. Une même structure peut finir 1re de plusieurs molécules, alors qu'une seule peut avoir raison.</dd>
+      <dt>Ce qui se passe</dt>
+      <dd>Pour une structure 1re chez plusieurs molécules, et qui a des spectres de référence dans l'entraînement : on mesure, pour chaque molécule, le meilleur cosinus entre ses spectres et ceux de cette structure (même adduit). La molécule la plus proche la garde si son cosinus est assez haut. Chez les autres, la structure descend en place 2 et l'ancienne 2e remonte.</dd>
+      <dt>Exemple jouet</dt>
+      <dd><div class="ex"><span class="t">une structure, deux prétendantes</span><p>La structure est 1re chez la molécule « proche » (cosinus 0,91) et chez la molécule « lointaine » (cosinus 0,55). La proche la garde. Chez la lointaine, elle passe en place 2.</p></div></dd>
+      <dt>Mesure</dt>
+      <dd>Pas mesurable sur notre panel.</dd>
+    </dl></template>
+<template id="t-l-npx"><dl class="facts">
+      <dt>Pourquoi</dt>
+      <dd>Le test vient d'extraits biologiques : les réponses sont presque toutes des produits naturels. Or la plupart des candidats viennent de PubChem et ne figurent dans aucune table qui dirait s'ils sont naturels.</dd>
+      <dt>Ce qui se passe</dt>
+      <dd><ol><li>Un modèle apprend p, la probabilité qu'une structure soit naturelle : produits naturels (COCONUT, LOTUS, NPAtlas) contre la bibliothèque de synthèse enveda-180 (182 941 structures). Indices : morceaux présents, part de carbones saturés, cycles, hétéroatomes, halogènes.</li>
+        <li>Places 2 à 25 : <span class="formula">−1,5 ln(rang) + 0,35 × <button type="button" class="t-btn" data-g="logit">logit</button>(p)</span>, logit borné entre −4 et 4.</li>
+        <li>Place 1 : bouge seulement si le leader a l'air synthétique (p &lt; 0,02), n'est dans aucune table de produits naturels, et qu'un candidat des places 2 à 5 est un produit naturel connu avec p &gt; 0,6. Ce dernier devient 1er.</li>
+        <li>Garde-fou : le modèle doit bien séparer des molécules mises de côté (<button type="button" class="t-btn" data-g="auc">AUC</button> ≥ 0,9) et juger naturelles les 250 réponses du panel, sinon rien ne change. Dans nos runs : AUC 1,0 et 91,2 % des 250 jugées naturelles.</li></ol></dd>
+      <dt>Exemple</dt>
+      <dd><div class="ex"><span class="t">exemple chiffré</span><p>Candidat naturel (p = 0,9, logit +2,2) en place 6 : −1,5 × ln 6 + 0,35 × 2,2 = <b>−1,92</b>.<br>Candidat synthétique (p = 0,1, logit −2,2) en place 3 : −1,5 × ln 3 − 0,77 = <b>−2,42</b>.<br>Le naturel passe devant.</p></div></dd>
+      <dt>Mesuré par nous</dt>
+      <dd class="measure">Sur le panel : aucun effet (0,9058). Avec APRIOR et E180X : +0,012 au classement. Soumission où elle est seule coupée : 59102733 (en calcul).</dd>
+    </dl></template>
+<template id="t-l-e180x"><dl class="facts">
+      <dt>Pourquoi</dt>
+      <dd>enveda-180 contient 182 941 structures de synthèse, mesurées sur le même appareil que le test. On n'y trouve que 4 des 151 885 produits naturels LOTUS, et aucune des 250 réponses du panel. Un autre participant avait essayé de mettre ces structures en place 1 : il était tombé de 0,492 à 0,478.</dd>
+      <dt>Ce qui se passe</dt>
+      <dd><ul><li>Structures d'enveda-180 qui ne sont pas des produits naturels : en fin de liste, <b>même depuis la place 1</b>.</li>
+        <li>Autres structures connues seulement de l'entraînement, et pas naturelles : en fin de liste, depuis les places 2 à 25 seulement (une des 250 réponses du panel en est une).</li>
+        <li>Rien n'est retiré, l'ordre du reste ne change pas.</li></ul></dd>
+      <dt>Exemple jouet</dt>
+      <dd><div class="toy">
+        <div class="toy-col"><span class="toy-h">avant</span><ol><li>synthèse enveda-180</li><li class="ok">produit naturel</li><li>produit naturel</li></ol></div>
+        <span class="toy-arrow">→</span>
+        <div class="toy-col"><span class="toy-h">après</span><ol><li class="ok hl">produit naturel</li><li class="hl">produit naturel</li><li class="hl">synthèse enveda-180</li></ol></div></div></dd>
+      <dt>Mesuré par nous</dt>
+      <dd class="measure">Sur le panel : aucun effet (0,9058). Le panel ne contient que des listes PubChem, alors que cette couche vise les candidats des moteurs de bibliothèque. Avec APRIOR et NPX : +0,012 au classement. Soumission où elle est seule coupée : 59102752 (en calcul). C'est notre pari pour la couche qui rapporte le plus.</dd>
+    </dl></template>
+<template id="t-l-vt"><dl class="facts">
+      <dt>Ce qui se passe</dt>
+      <dd><ol><li>Pour les structures des listes, toutes les dérivées à une seule modification chimique (un O, un méthyle, un sucre en plus…).</li>
+        <li>Chaque dérivée est notée par l'empreinte devinée, puis les 80 meilleures par 3 réseaux de notation (poids 0,125, 0,375 et 0,15).</li>
+        <li>Une insertion principale par molécule, vers le haut de la liste.</li></ol></dd>
+      <dt>Dans notre run</dt>
+      <dd>Run de vérification sur 12 molécules : 12 listes modifiées, première insertion toujours entre les places 2 et 5, jamais en place 1. Budget : 6 000 s.</dd>
+      <dt>Mesure</dt>
+      <dd>Pas mesurable sur notre panel (il faudrait un GPU pour les 3 réseaux).</dd>
+    </dl></template>
+<template id="t-s-out"><dl class="facts">
+      <dt>Le format</dt>
+      <dd>Une ligne par molécule : <code>molecule_id</code>, puis 25 <button type="button" class="t-btn" data-g="smiles">SMILES</button> séparés par « ; ».</dd>
+      <dt>La note</dt>
+      <dd><div class="ex"><span class="t">MRR@25</span><p>Bonne réponse en place 1 → 1 point ; place 2 → 0,5 ; place 4 → 0,25 ; absente des 25 → 0. On fait la moyenne. Au classement public (environ 125 molécules), une molécule qui passe de 2e à 1re vaut +0,004, une molécule qui entre directement en place 1 vaut +0,008.</p></div></dd>
+      <dt>Le calcul</dt>
+      <dd>Kaggle relance tout le notebook sur ses machines, environ 6 h 30 par soumission, puis calcule la note.</dd>
+    </dl></template>
+<template id="t-about"><div class="info" style="display:grid;gap:10px">
+<h3>Ce que fait la pipeline</h3>
+<p>Pour chacune des 400 molécules inconnues du test, elle propose 25 structures classées. Ce qui circule le long des flèches, c'est cette liste de candidats : les premières cases la remplissent, les suivantes la réordonnent. Si une couche plante ou manque de temps, elle rend la liste telle qu'elle l'a reçue.</p>
+<h3>Naviguer</h3>
+<ul><li>Glisse pour te déplacer, molette ou pincement pour zoomer, « Tout voir » pour revenir à la vue d'ensemble.</li>
+<li>Clique sur une case : son détail s'ouvre ici. Les boutons du bas, ou les flèches ← → du clavier, passent à l'étape précédente ou suivante.</li>
+<li>Les mots soulignés en pointillé s'expliquent quand on clique dessus.</li></ul>
+<h3>Les couleurs</h3>
+<div class="chips">
+      <span class="chip c-rank1">peut changer la place 1</span>
+      <span class="chip c-tail">ne touche pas la place 1</span>
+      <span class="chip c-add">ajoute des candidats</span>
+      <span class="chip c-score">prépare une note utilisée plus loin</span>
+      <span class="chip c-new">ajoutée par le notebook 0,511</span>
+      <span class="chip c-ours">mesurée ou testée par nous</span>
+    </div>
+<h3>D'où vient le score</h3>
+
+  <p class="one">Le score est le <button type="button" class="t-btn" data-g="mrr">MRR@25</button> au <button type="button" class="t-btn" data-g="classement">classement public</button>. 1 voudrait dire « bonne structure en place 1 pour toutes les molécules ».</p>
+  <div>
+    <div class="bar" role="img" aria-label="Score public 0,511 sur 1 : 0,465 viennent des trois moteurs et de la fusion, 0,030 des corrections du notebook 0,495, 0,016 des ajouts du notebook 0,511.">
+      <span class="s1"></span><span class="s2"></span><span class="s3"></span>
+      <span class="marker" style="left:14.3%" title="0,143"></span>
+    </div>
+    <div class="ticks num"><span style="left:0">0</span><span style="left:25%">0,25</span><span style="left:50%">0,5</span><span style="left:75%">0,75</span><span style="left:100%">1</span></div>
+  </div>
+  <div class="keys num">
+    <div><span class="sw" style="background:var(--flow)"></span><span><b>0,465</b> trois moteurs + fusion (étapes 1 à 4)</span></div>
+    <div><span class="sw" style="background:var(--tail)"></span><span><b>+0,030</b> corrections du notebook 0,495</span></div>
+    <div><span class="sw" style="background:var(--rank1)"></span><span><b>+0,016</b> ajouts du notebook 0,511</span></div>
+    <div><span class="sw" style="border:2px dashed var(--ink)"></span><span><b>0,143</b> notre 1re soumission (recherche de spectres seule)</span></div>
+  </div>
+
+<p class="out-note">Deux couches présentes dans le code sont éteintes dans le 0,511 et ne sont pas montrées : un tournoi d'isomères et un reclasseur d'isomères appris.</p>
+<h3>Sources</h3>
+<div class="out-note" style="display:grid;gap:6px">
+  <p>Sources : notre copie du notebook public 0,511 (dossier <code>kaggle/public_0511/</code>), le notebook 0,495 (<code>reference/public_0495/</code>), notre notebook 06 et nos mesures (notebook 07, panel, soumissions). Les effets « au classement public » viennent des auteurs de chaque couche, sauf ceux marqués « mesuré par nous ».</p>
+  <p>Exemples jouets : chiffres inventés pour montrer la règle. Exemples réels : tirés du fichier de test (molécule m_01e922) ou de nos mesures.</p>
+</div>
+</div></template>
+<template id="t-tests"><div class="info" style="display:grid;gap:10px">
+  <ul>
+    <li><b>Documentation à moitié</b> : les trois poids de documentation divisés par 2 (<a href="#e-m1" data-open="e-m1">moteur 1</a>, <a href="#e-pc" data-open="e-pc">canal PubChem</a>, <a href="#l-final" data-open="l-final">note finale</a>). Réf. 59095996.</li>
+    <li><b>Une seule couche coupée</b> : <a href="#l-aprior" data-open="l-aprior">APRIOR</a> (59099890), <a href="#l-npx" data-open="l-npx">NPX</a> (59102733), <a href="#l-e180x" data-open="l-e180x">E180X</a> (59102752). 0,511 moins chaque score = ce que rapporte la couche.</li>
+    <li><b>Déjà mesuré</b> : les trois ensemble valent +0,012 (0,511 avec, 0,499 sans).</li>
+  </ul>
+<p class="out-note">Clique sur un nom de couche pour aller à sa case.</p></div></template>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script>
+(function () {
+  var NODES = [{"id": "s-input", "code": "entrée", "codeText": "entrée", "title": "400 molécules inconnues, mesurées 1 à 9 fois chacune", "titleText": "400 molécules inconnues, mesurées 1 à 9 fois chacune", "one": "1 213 spectres en tout, donc 3 par molécule en moyenne. On ne connaît la structure d'aucune.", "oneText": "1 213 spectres en tout, donc 3 par molécule en moyenne. On ne connaît la structure d'aucune.", "chips": "", "dot": "k-io", "tags": ["io"], "layer": false}, {"id": "s-fp", "code": "FPNet", "codeText": "FPNet", "title": "Un réseau de neurones lit les pics et devine l'empreinte de la molécule", "titleText": "Un réseau de neurones lit les pics et devine l'empreinte de la molécule", "one": "On ne peut pas comparer directement un spectre et une structure. On traduit donc le spectre dans une langue commune : l'empreinte.", "oneText": "On ne peut pas comparer directement un spectre et une structure. On traduit donc le spectre dans une langue commune : l'empreinte.", "chips": "<span class=\"chip c-score\">prépare une note utilisée plus loin</span>", "dot": "k-score", "tags": ["score"], "layer": false}, {"id": "e-m1", "code": "moteur 1", "codeText": "moteur 1", "title": "Les structures connues de produits naturels", "titleText": "Les structures connues de produits naturels", "one": "710 701 structures (entraînement + COCONUT), plus des « cousins » inventés. Garde ses 60 meilleurs.", "oneText": "710 701 structures (entraînement + COCONUT), plus des « cousins » inventés. Garde ses 60 meilleurs.", "chips": "<span class=\"chip c-add\">ajoute des candidats</span><span class=\"chip c-ours\">testé par nous</span>", "dot": "k-add", "tags": ["add", "ours"], "layer": false}, {"id": "e-pc", "code": "canal PubChem", "codeText": "canal PubChem", "title": "Les 105 millions de structures de PubChem", "titleText": "Les 105 millions de structures de PubChem", "one": "Pour les réponses absentes des autres réserves. Notées par l'empreinte et la documentation. Jusqu'à 25.", "oneText": "Pour les réponses absentes des autres réserves. Notées par l'empreinte et la documentation. Jusqu'à 25.", "chips": "<span class=\"chip c-add\">ajoute des candidats</span><span class=\"chip c-ours\">testé par nous</span>", "dot": "k-add", "tags": ["add", "ours"], "layer": false}, {"id": "e-m2", "code": "moteur 2", "codeText": "moteur 2", "title": "Partir des spectres qui ressemblent au nôtre", "titleText": "Partir des spectres qui ressemblent au nôtre", "one": "Trouve des molécules connues au spectre proche et favorise les candidats qui leur ressemblent. Garde ses 40 meilleurs.", "oneText": "Trouve des molécules connues au spectre proche et favorise les candidats qui leur ressemblent. Garde ses 40 meilleurs.", "chips": "<span class=\"chip c-add\">ajoute des candidats</span>", "dot": "k-add", "tags": ["add"], "layer": false}, {"id": "s-fusion", "code": "reciprocal-rank fusion", "codeText": "reciprocal-rank fusion", "title": "Fusionner les deux listes en comptant les rangs", "titleText": "Fusionner les deux listes en comptant les rangs", "one": "Les notes des deux moteurs ne sont pas sur la même échelle, leurs rangs si. Un candidat bien placé dans les deux listes passe devant.", "oneText": "Les notes des deux moteurs ne sont pas sur la même échelle, leurs rangs si. Un candidat bien placé dans les deux listes passe devant.", "chips": "<span class=\"chip c-rank1\">peut changer la place 1</span>", "dot": "k-flow", "tags": ["rank1"], "layer": false}, {"id": "s-iso", "code": "GLACIER + ICEBERG", "codeText": "GLACIER + ICEBERG", "title": "Départager les isomères en simulant leur spectre", "titleText": "Départager les isomères en simulant leur spectre", "one": "Des candidats de même formule ont la même masse. Pour les séparer, on simule le spectre de chacun et on garde celui qui ressemble le plus au vrai.", "oneText": "Des candidats de même formule ont la même masse. Pour les séparer, on simule le spectre de chacun et on garde celui qui ressemble le plus au vrai.", "chips": "<span class=\"chip c-rank1\">peut changer la place 1</span><span class=\"chip c-ours\">mesurée par nous</span>", "dot": "k-rank1", "tags": ["rank1", "ours"], "layer": false}, {"id": "l-neural", "code": "neural scorer + consensus · modèle v80", "codeText": "neural scorer + consensus · modèle v80", "title": "Le deuxième avis d'un autre réseau de neurones", "titleText": "Le deuxième avis d'un autre réseau de neurones", "one": "Un autre réseau lit les pics et note chaque candidat. Sa note est mêlée au rang de la liste, avec plus de poids aux places 2 à 25.", "oneText": "Un autre réseau lit les pics et note chaque candidat. Sa note est mêlée au rang de la liste, avec plus de poids aux places 2 à 25.", "chips": "<span class=\"chip c-rank1\">peut changer la place 1 (rarement)</span><span class=\"chip c-new\">modèle remplacé par le 0,511</span>", "dot": "k-rank1", "tags": ["rank1", "new"], "layer": true}, {"id": "l-frag", "code": "Spectral Parallax · frag_rescore.py", "codeText": "Spectral Parallax · frag_rescore.py", "title": "La vérification par fragments", "titleText": "La vérification par fragments", "one": "Casse chaque candidat sur ordinateur et mesure quelle part du spectre ses morceaux expliquent. Propose un nouveau leader si un isomère explique nettement mieux.", "oneText": "Casse chaque candidat sur ordinateur et mesure quelle part du spectre ses morceaux expliquent. Propose un nouveau leader si un isomère explique nettement mieux.", "chips": "<span class=\"chip c-rank1\">peut changer la place 1</span>", "dot": "k-rank1", "tags": ["rank1"], "layer": true}, {"id": "l-mass", "code": "v8 · mass prior", "codeText": "v8 · mass prior", "title": "La pénalité d'écart de masse", "titleText": "La pénalité d'écart de masse", "one": "Calcule à combien de ppm chaque candidat se trouve de la masse mesurée. Trop loin = des points en moins plus bas dans la pipeline.", "oneText": "Calcule à combien de ppm chaque candidat se trouve de la masse mesurée. Trop loin = des points en moins plus bas dans la pipeline.", "chips": "<span class=\"chip c-score\">prépare une note utilisée plus loin</span>", "dot": "k-score", "tags": ["score"], "layer": true}, {"id": "l-final", "code": "Variant M · final layer", "codeText": "Variant M · final layer", "title": "La note finale", "titleText": "La note finale", "one": "Place 1 : celle retenue par la vérification par fragments. Places 2 à 25 : réseau + documentation + bibliothèque + bonus produit naturel − pénalité de masse.", "oneText": "Place 1 : celle retenue par la vérification par fragments. Places 2 à 25 : réseau + documentation + bibliothèque + bonus produit naturel − pénalité de masse.", "chips": "<span class=\"chip c-rank1\">peut changer la place 1</span><span class=\"chip c-ours\">testée par nous</span>", "dot": "k-rank1", "tags": ["rank1", "ours"], "layer": true}, {"id": "l-massrule", "code": "v8 · mass rank-1 rule", "codeText": "v8 · mass rank-1 rule", "title": "La règle de masse pour la place 1", "titleText": "La règle de masse pour la place 1", "one": "Si le leader est trop loin en masse et qu'un candidat des places 2 ou 3 tombe juste, ils échangent.", "oneText": "Si le leader est trop loin en masse et qu'un candidat des places 2 ou 3 tombe juste, ils échangent.", "chips": "<span class=\"chip c-rank1\">peut changer la place 1</span>", "dot": "k-rank1", "tags": ["rank1"], "layer": true}, {"id": "l-net", "code": "neighbour network · n035net", "codeText": "neighbour network · n035net", "title": "Le réseau de voisins", "titleText": "Le réseau de voisins", "one": "Des molécules du test aux spectres proches viennent souvent du même extrait et se ressemblent. Elles se prêtent des indices.", "oneText": "Des molécules du test aux spectres proches viennent souvent du même extrait et se ressemblent. Elles se prêtent des indices.", "chips": "<span class=\"chip c-tail\">ne touche pas la place 1</span>", "dot": "k-tail", "tags": ["tail"], "layer": true}, {"id": "l-extlib", "code": "APEX extlib overlay", "codeText": "APEX extlib overlay", "title": "Les bibliothèques externes", "titleText": "Les bibliothèques externes", "one": "Compare chaque spectre à 322 624 spectres publics déjà mesurés. Un match très proche passe en place 1.", "oneText": "Compare chaque spectre à 322 624 spectres publics déjà mesurés. Un match très proche passe en place 1.", "chips": "<span class=\"chip c-rank1\">peut changer la place 1</span>", "dot": "k-rank1", "tags": ["rank1"], "layer": true}, {"id": "l-p5", "code": "P5 tail", "codeText": "P5 tail", "title": "De nouveaux cousins générés", "titleText": "De nouveaux cousins générés", "one": "Relance le moteur 1 en choisissant autrement ses molécules de départ. Ses nouveaux cousins sont ajoutés aux places 3 à 25.", "oneText": "Relance le moteur 1 en choisissant autrement ses molécules de départ. Ses nouveaux cousins sont ajoutés aux places 3 à 25.", "chips": "<span class=\"chip c-add\">ajoute des candidats</span><span class=\"chip c-tail\">places 3 à 25 seulement</span>", "dot": "k-add", "tags": ["add", "tail"], "layer": true}, {"id": "l-fr", "code": "FR 3-25 · FRNet", "codeText": "FR 3-25 · FRNet", "title": "Le reclasseur de fragments appris", "titleText": "Le reclasseur de fragments appris", "one": "Un réseau entraîné à lire les fragments réordonne les places 3 à 25.", "oneText": "Un réseau entraîné à lire les fragments réordonne les places 3 à 25.", "chips": "<span class=\"chip c-tail\">places 3 à 25 seulement</span>", "dot": "k-tail", "tags": ["tail"], "layer": true}, {"id": "l-aprior", "code": "APRIOR", "codeText": "APRIOR", "title": "Quels adduits a-t-on vus ?", "titleText": "Quels adduits a-t-on vus ?", "one": "Une molécule acide se voit surtout en mode négatif, une molécule basique en positif. On compare ce qu'on a vu à ce que chaque candidat laisserait attendre.", "oneText": "Une molécule acide se voit surtout en mode négatif, une molécule basique en positif. On compare ce qu'on a vu à ce que chaque candidat laisserait attendre.", "chips": "<span class=\"chip c-tail\">ne touche pas la place 1</span><span class=\"chip c-new\">ajoutée par le 0,511</span><span class=\"chip c-ours\">testée par nous</span>", "dot": "k-tail", "tags": ["tail", "new", "ours"], "layer": true}, {"id": "l-uniq", "code": "UNIQ", "codeText": "UNIQ", "title": "Une structure ne peut être la réponse que d'une seule molécule", "titleText": "Une structure ne peut être la réponse que d'une seule molécule", "one": "Chaque molécule du test est différente. Si une même structure est 1re pour plusieurs molécules, une seule la garde.", "oneText": "Chaque molécule du test est différente. Si une même structure est 1re pour plusieurs molécules, une seule la garde.", "chips": "<span class=\"chip c-rank1\">peut changer la place 1</span><span class=\"chip c-new\">ajoutée par le 0,511</span>", "dot": "k-rank1", "tags": ["rank1", "new"], "layer": true}, {"id": "l-npx", "code": "NPX", "codeText": "NPX", "title": "A-t-il l'air d'un produit naturel ?", "titleText": "A-t-il l'air d'un produit naturel ?", "one": "Un modèle apprend à distinguer produits naturels et molécules de synthèse, et favorise les candidats d'allure naturelle.", "oneText": "Un modèle apprend à distinguer produits naturels et molécules de synthèse, et favorise les candidats d'allure naturelle.", "chips": "<span class=\"chip c-rank1\">peut changer la place 1 (rarement)</span><span class=\"chip c-new\">ajoutée par le 0,511</span><span class=\"chip c-ours\">testée par nous</span>", "dot": "k-rank1", "tags": ["rank1", "tail", "new", "ours"], "layer": true}, {"id": "l-e180x", "code": "E180X", "codeText": "E180X", "title": "Les molécules de synthèse en fin de liste", "titleText": "Les molécules de synthèse en fin de liste", "one": "Les structures de la bibliothèque de synthèse enveda-180 ne sont presque jamais la réponse d'un extrait biologique : elles passent en fin de liste.", "oneText": "Les structures de la bibliothèque de synthèse enveda-180 ne sont presque jamais la réponse d'un extrait biologique : elles passent en fin de liste.", "chips": "<span class=\"chip c-rank1\">peut changer la place 1</span><span class=\"chip c-new\">ajoutée par le 0,511</span><span class=\"chip c-ours\">testée par nous</span>", "dot": "k-rank1", "tags": ["rank1", "new", "ours"], "layer": true}, {"id": "l-vt", "code": "VT · virtual natural-product tier", "codeText": "VT · virtual natural-product tier", "title": "Les candidats virtuels", "titleText": "Les candidats virtuels", "one": "Fabrique toutes les variantes à un pas chimique des candidats, les note, et en insère une par molécule vers le haut de la liste.", "oneText": "Fabrique toutes les variantes à un pas chimique des candidats, les note, et en insère une par molécule vers le haut de la liste.", "chips": "<span class=\"chip c-add\">ajoute des candidats</span><span class=\"chip c-tail\">jamais en place 1 dans nos runs</span><span class=\"chip c-new\">ajoutée par le 0,511</span>", "dot": "k-add", "tags": ["add", "tail", "new"], "layer": true}, {"id": "s-out", "code": "submission.csv", "codeText": "submission.csv", "title": "400 lignes, 25 structures par ligne", "titleText": "400 lignes, 25 structures par ligne", "one": "Pour chaque molécule, ses 25 candidats écrits en SMILES, du plus probable au moins probable.", "oneText": "Pour chaque molécule, ses 25 candidats écrits en SMILES, du plus probable au moins probable.", "chips": "", "dot": "k-io", "tags": ["io"], "layer": false}];
+  var G = {
+    spectre: ['Spectre de masse', "La liste des morceaux obtenus quand on casse la molécule dans l'appareil : pour chaque morceau, sa masse (m/z) et son intensité.", "Ici : c'est la seule information qu'on a sur chaque molécule du test."],
+    pic: ['Pic', "Un morceau détecté dans le spectre : une masse (m/z) et une intensité (combien il y en a).", "Ici : un spectre du test a de 4 à 3 259 pics."],
+    energie: ['Énergie de collision', "La force avec laquelle on casse la molécule, en électronvolts (eV). Plus fort = plus de petits morceaux.", "Ici : d'où plusieurs spectres pour une même molécule (20, 40, 60 eV)."],
+    adduit: ['Adduit', "Ce qui s'est collé à la molécule, ou détaché d'elle, pour qu'elle porte une charge. [M+H]+ = la molécule plus un proton (+1,007 Da) ; [M−H]− = moins un proton ; [M+Na]+ = plus un sodium.", "Ici : il faut le connaître pour retrouver la masse de la molécule. Le motif d'adduits observé est aussi un indice (couche APRIOR)."],
+    precurseur: ['Précurseur', "L'ion entier, avant qu'on le casse. Sa masse (m/z) donne celle de la molécule, une fois l'adduit retiré.", "Ici : 250,1444 pour m_01e922."],
+    masse: ['Masse neutre', "Masse de la molécule seule = m/z du précurseur − masse de l'adduit.", "Ici : 250,1444 − 1,0073 = 249,1371 Da. Tous les moteurs cherchent des structures de cette masse."],
+    ppm: ['ppm (parties par million)', "Une tolérance relative : 10 ppm de 249,14 Da = 0,0025 Da.", "Ici : les moteurs ne gardent que les structures dont la masse tombe à ±10 ppm de la masse mesurée."],
+    empreinte: ['Empreinte moléculaire', "Une liste de 0 et de 1 (ici 2 048 cases). Chaque case répond à une question sur la structure, comme « a-t-elle un cycle avec un OH ? ».", "Ici : la langue commune qui permet de comparer un spectre (dont on devine l'empreinte) et une structure (dont on la calcule)."],
+    fpnet: ['FPNet', "Un réseau de neurones entraîné sur des spectres dont on connaît la structure. Il lit les pics et devine, case par case, l'empreinte de la molécule.", "Ici : la brique commune aux trois moteurs."],
+    coconut: ['COCONUT', "Une base ouverte de produits naturels : des molécules fabriquées par des plantes, des champignons ou des bactéries.", "Ici : avec l'entraînement, elle forme la réserve de 710 701 structures du moteur 1."],
+    pn: ['Produit naturel', "Une molécule fabriquée par un être vivant (plante, champignon, bactérie).", "Ici : le test vient d'extraits biologiques, donc presque toutes les réponses en sont."],
+    cousin: ['Cousin', "Une molécule connue modifiée d'un petit pas chimique : un O en plus, un sucre en plus, un CH₂ en moins.", "Ici : permet de proposer des structures que personne n'a encore mesurées."],
+    biblio: ['Bibliothèque de spectres', "Une collection de spectres mesurés dont on connaît la molécule.", "Ici : si notre spectre ressemble beaucoup à l'un d'eux, on tient probablement la réponse."],
+    lightgbm: ['LightGBM', "Un modèle fait de centaines de petits arbres de questions oui/non, chacun corrigeant les erreurs des précédents.", "Ici : il apprend à mettre la bonne structure en tête à partir des indices de chaque candidat."],
+    doc: ['Documentation', "ln(1 + nombre de fiches PubChem) + ln(1 + nombre d'articles PubMed). Le logarithme écrase les grands nombres : 100 fiches ne valent pas 100 fois 1 fiche.", "Ici : une molécule très étudiée a plus de chances d'être celle qu'on trouve dans un extrait. Elle entre à trois endroits (moteur 1, canal PubChem, note finale)."],
+    z: ['z (note recentrée)', "(note − moyenne de la liste) / écart-type de la liste. +2 = nettement au-dessus de la moyenne.", "Ici : permet d'additionner des notes qui n'ont pas la même échelle, comme l'empreinte et la documentation."],
+    pubchem: ['PubChem', "La plus grande base publique de molécules, tenue par les NIH américains : tout ce qui a été enregistré un jour.", "Ici : 105 875 489 structures, la réserve du canal PubChem, pour les réponses absentes des autres réserves."],
+    cosinus: ['Cosinus', "Une ressemblance entre deux spectres, de 0 (aucun pic en commun) à 1 (identiques).", "Ici : 0,8 ou plus veut dire « très probablement la même molécule »."],
+    cosmod: ['Cosinus modifié', "Un cosinus qui accepte aussi les pics décalés de la différence de masse entre les deux molécules.", "Ici : il retrouve des cousins, qui gardent le même squelette avec un morceau en plus."],
+    tanimoto: ['Tanimoto', "Ressemblance entre deux empreintes = cases à 1 en commun / cases à 1 chez l'une ou l'autre. 1 = identiques, 0 = rien en commun.", "Ici : mesure si un candidat ressemble aux analogues (moteur 2) ou aux candidats des voisins (réseau de voisins)."],
+    metfrag: ['MetFrag allégé', "On casse 1 ou 2 liaisons du candidat sur ordinateur, on calcule la masse des morceaux, et on regarde quelle part de l'intensité du spectre ils expliquent.", "Ici : sert à départager des candidats de même masse, qui se cassent différemment."],
+    rrf: ['Fusion par rangs (RRF)', "On additionne, pour chaque liste, 1/(constante + rang). Absent d'une liste = 0.", "Ici : les notes des moteurs ne sont pas comparables, leurs rangs si."],
+    isomere: ['Isomère', "Des molécules qui ont exactement les mêmes atomes (même formule, même masse), assemblés autrement.", "Ici : la masse ne peut pas les séparer. Il faut regarder comment elles se cassent."],
+    glacier: ['GLACIER / ICEBERG', "Des modèles qui font le chemin inverse : à partir d'une structure, ils simulent son spectre.", "Ici : on garde l'isomère dont le spectre simulé ressemble le plus au vrai."],
+    inchikey: ['InChIKey14', "Les 14 premiers caractères d'un identifiant standard de molécule. Ils décrivent le squelette, sans l'orientation 3D.", "Ici : la note de Kaggle compare les InChIKey14. Deux candidats qui ont la même comptent comme une seule réponse."],
+    transformer: ['Transformer', "Un type de réseau de neurones, le même que celui des modèles de langage. Il lit une suite d'éléments (ici des pics) et tient compte des liens entre eux.", "Ici : il note la compatibilité entre le spectre et chaque candidat."],
+    timstof: ['timsTOF', "Le modèle de spectromètre de masse utilisé pour le test et pour la bibliothèque enveda-180.", "Ici : son erreur de masse typique (−1,5 ppm) sert à la pénalité de masse."],
+    stereo: ['Stéréoisomères', "La même molécule dont un atome est orienté autrement dans l'espace (en 3D).", "Ici : la note les compte comme une seule réponse, donc deux dans la liste gaspillent une place."],
+    lotus: ['LOTUS', "Une base de produits naturels qui dit aussi dans quelles espèces chacun a été trouvé.", "Ici : sert à compléter les listes trop courtes et à dire si un candidat est un produit naturel connu."],
+    gnps: ['GNPS', "Une grande plateforme publique où les chercheurs déposent leurs spectres de molécules connues.", "Ici : la principale source des bibliothèques externes."],
+    e180: ['enveda-180', "Une bibliothèque de l'entraînement : environ 183 000 molécules de synthèse, mesurées sur le même appareil que le test.", "Ici : sert à apprendre le comportement de l'appareil (APRIOR), mais ses structures ne sont presque jamais des réponses (E180X)."],
+    loglik: ['Log-vraisemblance', "Le logarithme de la probabilité d'avoir observé ce qu'on a observé, si ce candidat était la bonne molécule. Plus c'est haut, plus ce candidat explique bien l'observation.", "Ici : à quel point le motif d'adduits vu colle à chaque candidat."],
+    logit: ['Logit', "ln(p / (1 − p)) : transforme une probabilité en note symétrique. p = 0,5 → 0 ; p = 0,9 → +2,2 ; p = 0,1 → −2,2.", "Ici : la note « air naturel » de NPX."],
+    auc: ['AUC', "Une note de 0,5 (hasard) à 1 (parfait) qui dit à quel point un modèle range les exemples positifs au-dessus des négatifs.", "Ici : NPX ne s'active que s'il sépare bien naturels et synthèse sur des molécules mises de côté."],
+    smiles: ['SMILES', "Une façon d'écrire une structure en une ligne de texte. Exemple : CCO = l'éthanol.", "Ici : le fichier de soumission contient 25 SMILES par molécule."],
+    mrr: ['MRR@25', "Pour chaque molécule : 1 si la bonne réponse est 1re, 1/2 si 2e, 1/3 si 3e… 0 si elle n'est pas dans les 25. Puis la moyenne.", "Ici : 0,511 veut dire que la bonne réponse est en moyenne bien placée, mais souvent pas 1re."],
+    classement: ['Classement public', "Le score affiché sur Kaggle, calculé sur environ 125 des 400 molécules (30 %). Le classement final utilise les autres.", "Ici : une molécule qui passe de 2e à 1re = +0,004, donc un écart de 0,001 peut être du bruit."],
+    panel: ['Panel', "250 produits naturels de l'entraînement (enveda-np-examples) dont on connaît la réponse.", "Ici : notre terrain de test local. Il ne contient que des molécules connues, ce qui favorise la documentation."]
+  };
+  var INFO_TITLES = { about: 'Légende, score et navigation', tests: "Ce qu'on mesure en ce moment" };
+  var byId = {}, order = NODES.map(function (n) { return n.id; });
+  NODES.forEach(function (n) { byId[n.id] = n; });
+
+  var viewport = document.getElementById('viewport'), world = document.getElementById('world');
+  var svg = document.getElementById('edges'), nodesEl = document.getElementById('nodes');
+  var labelsEl = document.getElementById('labels'), framesEl = document.getElementById('frames');
+  var panel = document.getElementById('panel'), pBody = document.getElementById('p-body');
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ---------- nodes ----------
+  NODES.forEach(function (n) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'node' + (n.layer ? ' layer' : ''); b.dataset.id = n.id;
+    b.innerHTML = '<span class="n-top"><span class="dot ' + n.dot + '"></span><span class="code">' + n.code + '</span></span>' +
+      '<span class="n-title">' + n.title + '</span><span class="n-one">' + n.one + '</span>' +
+      (n.chips ? '<span class="chips">' + n.chips + '</span>' : '');
+    b.addEventListener('click', function () { openNode(n.id); });
+    nodesEl.appendChild(b); n.el = b;
+  });
+
+  // ---------- layout: four lanes read like lines of text ----------
+  var W = 260, PX = 390, ENG_GAP = 70, PAD = 36;
+  var LANES = [
+    [['s-input'], ['s-fp'], ['e-m1', 'e-pc', 'e-m2'], ['s-fusion'], ['s-iso']],
+    [['l-neural'], ['l-frag'], ['l-mass'], ['l-final'], ['l-massrule']],
+    [['l-net'], ['l-extlib'], ['l-p5'], ['l-fr']],
+    [['l-aprior'], ['l-uniq'], ['l-npx'], ['l-e180x'], ['l-vt'], ['s-out']]
+  ];
+  var GAP_AFTER = [210, 130, 210];
+  var FRAMES = [
+    { lanes: [0], cols: 5, title: 'Trouver des candidats', note: 'pipeline figé, copié tel quel', score: 'score public 0,465 à la sortie' },
+    { lanes: [1, 2], cols: 5, title: 'Corriger la liste', note: 'couches du notebook 0,495 · chaque flèche porte les 25 candidats de chaque molécule', score: 'score public 0,495 à la sortie' },
+    { lanes: [3], cols: 5, title: 'Corriger la liste', note: 'ajouts du notebook 0,511', score: 'score public 0,511 à la sortie' }
+  ];
+  var EDGES = [
+    ['s-input', 's-fp', 'spectres + masse neutre'],
+    ['s-fp', 'e-m1', ''], ['s-fp', 'e-pc', 'empreinte devinée, vers les 3 moteurs'], ['s-fp', 'e-m2', ''],
+    ['e-pc', 'e-m1', '≤ 25 candidats glissés dans la liste du moteur 1', 'up'],
+    ['e-m1', 's-fusion', '60 candidats + ceux de PubChem'], ['e-m2', 's-fusion', '40 candidats'],
+    ['s-fusion', 's-iso', 'une liste'],
+    ['s-iso', 'l-neural', '25 candidats classés par molécule', 'ret'],
+    ['l-neural', 'l-frag', 'liste + note du réseau'], ['l-frag', 'l-mass', 'liste + leader proposé'],
+    ['l-mass', 'l-final', 'liste + pénalités de masse'], ['l-final', 'l-massrule', ''],
+    ['l-massrule', 'l-net', '', 'ret'],
+    ['l-net', 'l-extlib', ''], ['l-extlib', 'l-p5', ''], ['l-p5', 'l-fr', ''],
+    ['l-fr', 'l-aprior', '', 'ret'],
+    ['l-aprior', 'l-uniq', ''], ['l-uniq', 'l-npx', ''], ['l-npx', 'l-e180x', ''], ['l-e180x', 'l-vt', ''],
+    ['l-vt', 's-out', '25 candidats classés']
+  ];
+  var lanesBox = [], bounds = { w: 0, h: 0 };
+
+  function layout() {
+    var y = 70;
+    lanesBox = [];
+    LANES.forEach(function (lane, li) {
+      var heights = lane.map(function (col) {
+        return col.reduce(function (s, id) { return s + byId[id].el.offsetHeight; }, 0) + (col.length - 1) * ENG_GAP;
+      });
+      var H = Math.max.apply(null, heights);
+      lane.forEach(function (col, ci) {
+        var top = y + (H - heights[ci]) / 2;
+        col.forEach(function (id) {
+          var n = byId[id];
+          n.x = ci * PX; n.y = top; n.w = W; n.h = n.el.offsetHeight; n.lane = li;
+          n.el.style.left = n.x + 'px'; n.el.style.top = n.y + 'px';
+          top += n.h + ENG_GAP;
+        });
+      });
+      lanesBox.push({ top: y, h: H });
+      y += H + (GAP_AFTER[li] || 0);
+    });
+    // frames
+    framesEl.innerHTML = '';
+    FRAMES.forEach(function (f) {
+      var a = lanesBox[f.lanes[0]], z = lanesBox[f.lanes[f.lanes.length - 1]];
+      var el = document.createElement('div');
+      el.className = 'frame';
+      el.style.left = (-PAD) + 'px'; el.style.top = (a.top - PAD) + 'px';
+      el.style.width = ((f.cols - 1) * PX + W + 2 * PAD) + 'px'; el.style.height = (z.top + z.h - a.top + 2 * PAD) + 'px';
+      el.innerHTML = '<div class="frame-lab"><b>' + f.title + '</b><span class="note">' + f.note + '</span><span class="score-badge">' + f.score + '</span></div>';
+      framesEl.appendChild(el);
+    });
+    // edges
+    while (svg.childNodes.length > 1) svg.removeChild(svg.lastChild);
+    labelsEl.innerHTML = '';
+    EDGES.forEach(function (e) {
+      var A = byId[e[0]], B = byId[e[1]], kind = e[3] || 'h', d, lx, ly, side = false;
+      if (kind === 'up') {
+        var x = A.x + W / 2, y1 = A.y, y2 = B.y + B.h;
+        d = 'M' + x + ' ' + y1 + ' V' + (y2 + 2); lx = x; ly = (y1 + y2) / 2; side = true;
+      } else if (kind === 'ret') {
+        var x1 = A.x + W / 2, yA = A.y + A.h, x2 = B.x + W / 2, yB = B.y;
+        var la = lanesBox[A.lane], lb = lanesBox[B.lane];
+        var ym = (la.top + la.h + lb.top) / 2;
+        d = 'M' + x1 + ' ' + yA + ' V' + ym + ' H' + x2 + ' V' + (yB - 2); lx = (x1 + x2) / 2; ly = ym - 6;
+      } else {
+        var sx = A.x + W, sy = A.y + A.h / 2, tx = B.x - 2, ty = B.y + B.h / 2, mx = (sx + tx) / 2;
+        d = Math.abs(sy - ty) < 1 ? 'M' + sx + ' ' + sy + ' H' + tx : 'M' + sx + ' ' + sy + ' C' + mx + ' ' + sy + ' ' + mx + ' ' + ty + ' ' + tx + ' ' + ty;
+        lx = mx; ly = (sy + ty) / 2 - 6;
+      }
+      var p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      p.setAttribute('d', d); p.setAttribute('marker-end', 'url(#ah)');
+      p.dataset.from = e[0]; p.dataset.to = e[1];
+      svg.appendChild(p);
+      if (e[2]) {
+        var l = document.createElement('div');
+        l.className = 'elab' + (side ? ' side' : ''); l.textContent = e[2];
+        l.style.left = lx + 'px'; l.style.top = ly + 'px';
+        labelsEl.appendChild(l);
+      }
+    });
+    var maxX = 0, maxY = 0;
+    NODES.forEach(function (n) { maxX = Math.max(maxX, n.x + W); maxY = Math.max(maxY, n.y + n.h); });
+    bounds = { x: -PAD - 30, y: 0, w: maxX + 2 * PAD + 60, h: maxY + PAD + 60 };
+    svg.setAttribute('width', bounds.w); svg.setAttribute('height', bounds.h);
+    world.style.width = bounds.w + 'px'; world.style.height = bounds.h + 'px';
+  }
+
+  // ---------- pan and zoom ----------
+  var zoom = null, cur = { x: 0, y: 0, k: 1 };
+  function apply(t) {
+    cur = { x: t.x, y: t.y, k: t.k };
+    world.style.transform = 'translate(' + t.x + 'px,' + t.y + 'px) scale(' + t.k + ')';
+    viewport.style.backgroundPosition = t.x + 'px ' + t.y + 'px';
+    viewport.style.backgroundSize = (24 * t.k) + 'px ' + (24 * t.k) + 'px';
+    closePop();
+  }
+  function go(x, y, k, ms) {
+    if (!zoom) return;
+    var t = d3.zoomIdentity.translate(x, y).scale(k);
+    var sel = d3.select(viewport);
+    if (ms && !reduce) sel.transition().duration(ms).call(zoom.transform, t); else sel.call(zoom.transform, t);
+  }
+  function fit(ms) {
+    var vw = viewport.clientWidth, vh = viewport.clientHeight;
+    var k = Math.min(vw / bounds.w, vh / bounds.h) * 0.96;
+    k = Math.max(0.12, Math.min(k, 1));
+    go((vw - bounds.w * k) / 2 - bounds.x * k, (vh - bounds.h * k) / 2 + 10 * k, k, ms);
+  }
+  function centerOn(n) {
+    var vw = viewport.clientWidth, vh = viewport.clientHeight, narrow = vw <= 720;
+    var aw = vw, ah = vh;
+    if (!panel.hidden) { if (narrow) ah = vh * 0.36; else aw = vw - panel.offsetWidth - 24; }
+    var k = Math.min(Math.max(cur.k, 0.85), 1.1);
+    go(aw / 2 - (n.x + W / 2) * k, ah / 2 - (n.y + n.h / 2) * k, k, 450);
+  }
+  if (window.d3) {
+    zoom = d3.zoom().scaleExtent([0.12, 2.2]).clickDistance(6).on('zoom', function (ev) { apply(ev.transform); });
+    d3.select(viewport).call(zoom).on('dblclick.zoom', null);
+  } else {
+    viewport.classList.add('nozoom');
+  }
+  document.getElementById('fit').addEventListener('click', function () { fit(450); });
+  document.getElementById('zoomIn').addEventListener('click', function () { if (zoom) d3.select(viewport).transition().duration(reduce ? 0 : 250).call(zoom.scaleBy, 1.3); });
+  document.getElementById('zoomOut').addEventListener('click', function () { if (zoom) d3.select(viewport).transition().duration(reduce ? 0 : 250).call(zoom.scaleBy, 1 / 1.3); });
+
+  // ---------- side panel ----------
+  var openId = null;
+  function fillBody(tplId) {
+    pBody.innerHTML = '';
+    var tpl = document.getElementById(tplId);
+    if (tpl) pBody.appendChild(tpl.content.cloneNode(true));
+    pBody.scrollTop = 0;
+  }
+  function select(id) {
+    NODES.forEach(function (n) { n.el.classList.toggle('sel', n.id === id); });
+    svg.querySelectorAll('path[data-from]').forEach(function (p) {
+      var on = id && (p.dataset.from === id || p.dataset.to === id);
+      p.classList.toggle('on', !!on); p.setAttribute('marker-end', on ? 'url(#ah-on)' : 'url(#ah)');
+    });
+  }
+  function openNode(id) {
+    var n = byId[id]; if (!n) return;
+    openId = id;
+    document.getElementById('p-code').textContent = n.codeText || '';
+    document.getElementById('p-title').textContent = n.titleText;
+    document.getElementById('p-one').textContent = n.oneText;
+    document.getElementById('p-one').hidden = false;
+    document.getElementById('p-chips').innerHTML = n.chips || '';
+    fillBody('t-' + id);
+    var i = order.indexOf(id);
+    document.getElementById('p-prev').disabled = i <= 0;
+    document.getElementById('p-next').disabled = i >= order.length - 1;
+    document.querySelector('.p-nav').hidden = false;
+    panel.hidden = false;
+    select(id);
+    centerOn(n);
+  }
+  function openInfo(which) {
+    openId = null;
+    document.getElementById('p-code').textContent = '';
+    document.getElementById('p-title').textContent = INFO_TITLES[which];
+    document.getElementById('p-one').hidden = true;
+    document.getElementById('p-chips').innerHTML = '';
+    fillBody('t-' + which);
+    document.querySelector('.p-nav').hidden = true;
+    panel.hidden = false;
+    select(null);
+  }
+  function closePanel() { panel.hidden = true; openId = null; select(null); closePop(); }
+  document.getElementById('p-close').addEventListener('click', closePanel);
+  document.getElementById('p-prev').addEventListener('click', function () { var i = order.indexOf(openId); if (i > 0) openNode(order[i - 1]); });
+  document.getElementById('p-next').addEventListener('click', function () { var i = order.indexOf(openId); if (i >= 0 && i < order.length - 1) openNode(order[i + 1]); });
+  document.querySelectorAll('[data-info]').forEach(function (b) { b.addEventListener('click', function () { openInfo(b.dataset.info); }); });
+  pBody.addEventListener('scroll', function () { closePop(); });
+  pBody.addEventListener('click', function (e) {
+    var a = e.target.closest('a[data-open]');
+    if (a) { e.preventDefault(); openNode(a.dataset.open); }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { if (!document.getElementById('pop').hidden) closePop(); else if (!panel.hidden) closePanel(); }
+    if (openId && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) {
+      var i = order.indexOf(openId) + (e.key === 'ArrowRight' ? 1 : -1);
+      if (i >= 0 && i < order.length) openNode(order[i]);
+    }
+  });
+
+  // ---------- highlight filter ----------
+  var fb = Array.prototype.slice.call(document.querySelectorAll('.fbtn'));
+  fb.forEach(function (b) {
+    b.addEventListener('click', function () {
+      fb.forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+      var f = b.dataset.f;
+      NODES.forEach(function (n) {
+        var t = n.tags;
+        var match = f === 'all' || (f === 'tail' ? (n.layer && t.indexOf('rank1') < 0) : t.indexOf(f) >= 0);
+        n.el.classList.toggle('dim', !match);
+      });
+    });
+  });
+
+  // ---------- glossary popover ----------
+  var pop = document.getElementById('pop'), curTerm = null;
+  function closePop() { if (pop.hidden) return; pop.hidden = true; if (curTerm) curTerm.setAttribute('aria-expanded', 'false'); curTerm = null; }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('.t-btn');
+    if (b) {
+      e.preventDefault(); e.stopPropagation();
+      if (curTerm === b) { closePop(); return; }
+      var g = G[b.dataset.g]; if (!g) return;
+      document.getElementById('pop-t').textContent = g[0];
+      document.getElementById('pop-d').textContent = g[1];
+      document.getElementById('pop-w').textContent = g[2];
+      pop.hidden = false;
+      var r = b.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+      var left = Math.min(Math.max(8, r.left), window.innerWidth - w - 8);
+      var top = r.bottom + 8;
+      if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 8);
+      pop.style.left = left + 'px'; pop.style.top = top + 'px';
+      if (curTerm) curTerm.setAttribute('aria-expanded', 'false');
+      curTerm = b; b.setAttribute('aria-expanded', 'true');
+      return;
+    }
+    if (!e.target.closest('#pop')) closePop();
+  });
+
+  // ---------- start ----------
+  function fitFirst() {
+    // start on the first lane, readable; "Tout voir" shows the whole graph
+    var vw = viewport.clientWidth, w0 = 4 * PX + W + 2 * PAD + 40;
+    var k = Math.max(0.3, Math.min(vw / w0, 1));
+    go((vw - w0 * k) / 2 + (PAD + 20) * k, 24 - (lanesBox[0].top - PAD - 20) * k, k, 0);
+  }
+  function start() { layout(); fitFirst(); }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(start); else start();
+  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', function () { layout(); });
+  window.addEventListener('resize', function () { closePop(); });
+})();
+</script>
+
+</body>
+</html>
