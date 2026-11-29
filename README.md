@@ -17,6 +17,7 @@ Work for the Kaggle competition [Enveda CASMI 2026](https://www.kaggle.com/compe
 | `kaggle/07_forward_models_on_panel/` | notebook 07 with its `kernel-metadata.json` (datasets, GPU T4, internet off) |
 | `kaggle/public_0511/` | unchanged private copy of the public 0.511 notebook (0.495 pipeline + v80 model, extlib, APRIOR, UNIQ, NPX, E180X, VT), submitted as is |
 | `kaggle/public_0511_without_aprior_npx_e180x/` | the same copy with only the APRIOR, NPX and E180X switches off: its score minus the copy's score is those three layers' effect |
+| `kaggle/public_0511_half_documentation_weight/` | the same copy with the three documentation weights halved (PubChem channel 0.15 → 0.075, base-list re-rank 0.15 → 0.075, final prior 0.12 → 0.06) and the frozen pipeline's hash recomputed: its score minus the copy's score is the effect of trusting documentation half as much |
 | `reference/public_0495/` | the public 0.495 notebook (outputs stripped) and its decoded embedded sources |
 | `src/validation.py` | scenario-A setup and evaluation helpers |
 | `src/metric.py` | local MRR@25 (InChIKey14 after tautomer canonicalization) |
