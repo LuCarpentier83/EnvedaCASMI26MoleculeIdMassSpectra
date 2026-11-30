@@ -78,6 +78,7 @@ footer { color: var(--muted); font-size: 13px; display: grid; gap: 6px; max-widt
     <li><b>Deuxième perte : les molécules connues sans spectre public (classe 2).</b> Environ 44 % du test. La bonne réponse est souvent dans la liste, mais un <b>isomère</b> (même formule, atomes assemblés autrement) passe devant. Environ <b>0,12 point</b>.</li>
     <li><b>Presque rien sur les molécules déjà mesurées (classe 1).</b> Environ 18 % du test, retrouvées à environ 90 %. Environ <b>0,02 point</b>.</li>
     <li><b>La classe 3 est la plus grosse perte, mais la plus dure à corriger.</b> Les vraies molécules nouvelles ne sont atteignables par une ou deux petites modifications d'une molécule connue que dans 6 à 9 % des cas. La piste la plus réaliste reste donc de mieux départager les isomères de classe 2.</li>
+    <li><b>Les tests qui ont suivi n'ont rien gagné.</b> Six copies soumises, toutes sous 0,511 : documentation × 1,5 (0,492), simulateurs plus forts sur les isomères (0,428), APRIOR plus fort ou avec verrou (0,506 et 0,504), sans VT (0,505). DiffMS, un générateur de structures appris, ne trouve sur les molécules qu'il n'a jamais vues rien que la pipeline ne trouve déjà.</li>
     <li><b>Le panel nous trompait sur la difficulté.</b> Ses 250 réponses sont des produits naturels très étudiés, alors que le test contient surtout des molécules obscures ou inédites. La documentation, qui fait l'essentiel du score sur le panel, aide beaucoup moins sur le test.</li>
   </ul>
 </section>
@@ -245,22 +246,31 @@ footer { color: var(--muted); font-size: 13px; display: grid; gap: 6px; max-widt
   <p><b>Obtenu :</b> +0,001 au mieux. Quand la bonne structure inventée est dans la liste, elle est déjà 1re. Le problème est donc que la pipeline n'invente pas la bonne structure, pas qu'elle la classe mal.</p>
   <h3>3 · Classe 3 : un générateur appris, DiffMS, sur GPU Kaggle</h3>
   <p><b>Pourquoi :</b> DiffMS construit une structure à partir de la formule et du spectre, sans partir d'une molécule connue. C'est un <b>modèle de diffusion</b> : il part d'atomes reliés au hasard selon la formule et corrige les liaisons pas à pas, guidé par le spectre. Il peut donc atteindre des molécules hors de portée des petites modifications. <b>Attendu :</b> environ 4 % de structures exactes sur des molécules vraiment nouvelles, d'après son article ; à comparer aux 17 % de 1res places de la pipeline sur le banc dur.</p>
-  <p id="diffms"><b>Obtenu :</b> en cours.</p>
+  <p id="diffms"><b>Le test :</b> pour chacune des 53 molécules du banc dur, DiffMS propose 32 structures, et on les classe de la plus souvent proposée à la moins souvent proposée. Une partie de ces molécules est dans <b>CANOPUS</b>, les quelque 8 000 spectres de molécules connues sur lesquels DiffMS a été entraîné : il a pu les apprendre par cœur. Seules les 24 autres disent ce qu'il ferait sur une vraie molécule nouvelle, qui par définition n'est dans aucune base, donc pas dans CANOPUS.</p>
+  <div class="tw"><table class="num">
+    <thead><tr><th>Molécules du banc dur</th><th class="r">nombre</th><th class="r">pipeline actuelle</th><th class="r">DiffMS</th><th class="r">1res places que seul DiffMS trouve</th></tr></thead>
+    <tbody>
+      <tr class="hl"><td>jamais vues par DiffMS</td><td class="r">24</td><td class="r">0,167 (4 fois 1re)</td><td class="r">0,042 (1 fois 1re)</td><td class="r">0</td></tr>
+      <tr><td>vues par DiffMS à l'entraînement</td><td class="r">29</td><td class="r">0,179 (5 fois 1re)</td><td class="r">0,167 (4 fois 1re)</td><td class="r">3</td></tr>
+    </tbody>
+  </table></div>
+  <p><b>Obtenu :</b> conforme à l'attendu, 4 % de structures exactes sur les molécules jamais vues (1 sur 24). Mais cette molécule est minuscule (9 atomes hors hydrogène) et la pipeline la trouve déjà 1re. Sur les molécules jamais vues, DiffMS n'apporte donc <b>rien</b>. Ses 3 trouvailles en plus portent toutes sur des molécules qu'il a apprises : c'est de la mémoire, inutile sur la vraie classe 3. Il coûte en plus environ 80 secondes de GPU par molécule (4 263 s pour 53), soit environ 9 h pour les 400 molécules du test, plus que le temps disponible. <b>Conclusion :</b> on ne l'ajoute pas.</p>
 </section>
 
 <section>
-  <h2>Ce que ça prédit pour les soumissions de cette nuit</h2>
+  <h2>Nos soumissions : prédit contre obtenu</h2>
   <div class="tw"><table class="num scores">
     <thead><tr><th>Soumission</th><th>Prédiction</th><th>Score</th></tr></thead>
     <tbody id="scores">
       <tr><td>APRIOR plus fort</td><td>±0,004, du bruit (places 2 à 25 seulement)</td><td>0,506 (−0,005) : un peu moins bien, à la limite du bruit ; on garde le poids 0,5</td></tr>
-      <tr><td>APRIOR avec verrou</td><td>±0,008 (quelques échanges de la place 1)</td><td>en calcul</td></tr>
-      <tr><td>Documentation × 1,5</td><td>0 à +0,01 : la classe 2 est en majorité documentée, mais une partie obscure y perd</td><td>en calcul</td></tr>
-      <tr><td>Sans VT</td><td>0 à −0,004 : VT ne vise que la classe 3, où l'on trouve très peu</td><td>en calcul</td></tr>
+      <tr><td>APRIOR avec verrou</td><td>±0,008 (quelques échanges de la place 1)</td><td>0,504 (−0,007) : les échanges de la place 1 font perdre ; on garde la place 1 figée</td></tr>
+      <tr><td>Documentation × 1,5</td><td>0 à +0,01 : la classe 2 est en majorité documentée, mais une partie obscure y perd</td><td>0,492 (−0,019) : faux sens ; avec × 0,5 à 0,484, le poids actuel est le meilleur des trois</td></tr>
+      <tr><td>Sans VT</td><td>0 à −0,004 : VT ne vise que la classe 3, où l'on trouve très peu</td><td>0,505 (−0,006) : VT vaut un peu plus que prévu, environ 1 à 2 molécules publiques</td></tr>
       <tr><td>Isomères GLACIER 2 + ICEBERG 1</td><td>+0,01 à +0,03 : meilleur tri des isomères obscurs, légère perte sur les célèbres</td><td>0,428 (−0,083) : grosse erreur de prédiction, expliquée plus haut</td></tr>
-      <tr><td>Documentation × 2</td><td>inconnue : dépend de ce que donne × 1,5</td><td>pas soumise : limite du jour atteinte</td></tr>
+      <tr><td>Documentation × 2</td><td>inconnue : dépend de ce que donne × 1,5</td><td>pas soumise : × 1,5 perd déjà</td></tr>
     </tbody>
   </table></div>
+  <p class="idea"><b>Bilan : aucun changement ne bat la copie 0,511.</b> Le poids de la documentation perd dans les deux sens (× 0,5 : −0,027 ; × 1,5 : −0,019), donc le réglage actuel est au sommet. Les auteurs l'ont sans doute réglé sur ce même classement public. APRIOR plus fort et le verrou perdent un peu, les isomères beaucoup. Pour le choix final, la copie 0,511 inchangée reste la meilleure au public. La copie sans VT, plus sûre vis-à-vis du règlement, coûte 0,006.</p>
   <p class="muted">La copie « isomères » est partie deux fois (00 h 20 UTC, à 34 secondes d'écart) : le programme d'envoi de Kaggle a renvoyé sa requête de lui-même. Ce doublon a pris la 5e place du jour, et la copie « documentation × 2 » a été refusée. Les deux envois « isomères » ont donné exactement le même score (0,428) : la pipeline est déterministe, elle redonne le même résultat à chaque exécution. Les écarts entre nos copies viennent donc bien des changements, pas du hasard d'exécution.</p>
 </section>
 
