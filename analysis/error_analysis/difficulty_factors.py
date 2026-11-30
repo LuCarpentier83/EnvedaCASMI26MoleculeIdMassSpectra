@@ -4,7 +4,7 @@ Per-molecule reciprocal ranks of notebook 07 (shortlist 'spectrum + documentatio
 joined with per-molecule difficulty: documentation of the answer, same-formula decoys in the 10-ppm window, number of
 query spectra, ion modes, mass, natural-product pathway, FPNet rank of the answer.
 
-usage: python night_difficulty_factors.py <scratch>
+usage: python difficulty_factors.py <scratch>
 """
 import sys
 from pathlib import Path
@@ -48,4 +48,4 @@ table('modes', top=4)
 table('measured_neutral_mass', bins=[0, 250, 400, 600, 2000], labels=['<250 Da', '250-400', '400-600', '>600'])
 table('np_pathway', top=8)
 table('fpnet_score_same_formula_rank_min', bins=[0, 1, 5, 25, 100, 1e9], labels=['FPNet 1er', '2-5', '6-25', '26-100', '>100'])
-D.to_csv(S / 'night_difficulty_factors.csv')
+D.to_csv(S / 'difficulty_factors.csv')

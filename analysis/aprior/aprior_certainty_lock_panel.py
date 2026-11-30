@@ -6,7 +6,7 @@ the panel answers are removed from enveda-180 first, since test answers are not 
 The panel has no library-engine evidence, so the authors' protection of library-confirmed leaders cannot act here:
 this is the signal alone at rank 1.
 
-usage: python aprior_rank1_panel.py <scratchpad> <repo>
+usage: python aprior_certainty_lock_panel.py <scratchpad> <repo>
 """
 import json, sys, time
 from pathlib import Path

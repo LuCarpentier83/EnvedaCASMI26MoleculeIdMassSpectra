@@ -6,7 +6,7 @@ pool ~ class 3 / PubChem-only), and each molecule whose answer is not rank 1:
   - the winner: same formula as the answer? generated or pool structure? better documented?
   - Tanimoto(winner, answer) when the winner's SMILES is known (pool structures), Murcko scaffold equality
 
-usage: python night_main_list_errors.py <scratch>
+usage: python main_list_errors.py <scratch>
 """
 import sys
 from pathlib import Path
@@ -77,4 +77,4 @@ for scen, g in m.groupby('scenario', sort=False):
         print('same Murcko scaffold:', int(W.same_scaffold.fillna(False).sum()), 'of', int(W.same_scaffold.notna().sum()))
     print('errors by pathway:', W.pathway.fillna('?').value_counts().head(8).to_dict())
     print('all by pathway   :', R.pathway.fillna('?').value_counts().head(8).to_dict())
-    R.to_csv(S / f'night_main_{scen}.csv', index=False)
+    R.to_csv(S / f'main_{scen}.csv', index=False)

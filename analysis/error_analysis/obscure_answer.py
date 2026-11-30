@@ -5,7 +5,7 @@ identity, structures of the engine-1 pool excluded unless they are the answer. F
 The answer's documentation pop = ln(1+substances) + ln(1+PubMed) is replaced by a fixed value; every other
 candidate keeps its own. Reported: MRR@25 for each documentation weight w and each answer documentation level.
 
-usage: python night_obscure_answer.py <scratch>
+usage: python obscure_answer.py <scratch>
 """
 import sys
 from pathlib import Path
@@ -45,4 +45,4 @@ for name, ap in levels:
     rows.append([name] + [round(mrr(w, ap), 3) for w in ws])
 T = pd.DataFrame(rows, columns=['documentation de la réponse'] + [f'w={w}' for w in ws])
 print(T.to_string(index=False))
-T.to_csv(S / 'night_obscure_answer.csv', index=False)
+T.to_csv(S / 'obscure_answer.csv', index=False)

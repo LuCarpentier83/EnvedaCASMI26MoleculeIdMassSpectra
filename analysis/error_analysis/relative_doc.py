@@ -1,13 +1,13 @@
 """Would a relative or capped documentation rule hurt obscure answers less, without losing the famous ones?
 
-PubChem route replay on the panel (same as night_obscure_answer.py). Rules:
+PubChem route replay on the panel (same as obscure_answer.py). Rules:
   current     z + 0.15 * pop
   cap C       z + 0.15 * min(pop, C)
   percentile  z + W * (share of the window's identities that are less documented than this candidate)
 Each rule is scored with the answer's documentation as it is (famous), set to 5.9 (typical NP with spectra),
 set to 2.6 (typical NP without spectra), and on the mix suggested by the leaderboard (70 % at 5.9, 30 % at 2.6).
 
-usage: python night_relative_doc.py <scratch>
+usage: python relative_doc.py <scratch>
 """
 import sys
 from pathlib import Path
@@ -59,4 +59,4 @@ for name, rule in RULES.items():
     rows.append([name, round(a, 3), round(d59, 3), round(d26, 3), round(0.7 * d59 + 0.3 * d26, 3)])
 T = pd.DataFrame(rows, columns=['règle', 'réponse célèbre (panel)', 'réponse à 5,9', 'réponse à 2,6', 'mélange 70/30'])
 print(T.to_string(index=False))
-T.to_csv(S / 'night_relative_doc.csv', index=False)
+T.to_csv(S / 'relative_doc.csv', index=False)

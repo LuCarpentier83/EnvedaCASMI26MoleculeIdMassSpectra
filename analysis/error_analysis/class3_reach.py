@@ -9,7 +9,7 @@ For each target T we undo common edits (T = P + edit) and look for the precursor
   hexose / pentose / deoxyhexose). One step = one undo; two steps = two undos.
 Also: Tanimoto (Morgan r=2, 2048 bits) of T to its nearest pool structure.
 
-usage: python night_class3_reach.py <scratch>
+usage: python class3_reach.py <scratch>
 """
 import sys
 from pathlib import Path
