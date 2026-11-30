@@ -1,0 +1,15 @@
+{
+  "id": "lucarpentier83/casmi26-diffms-bench",
+  "title": "CASMI26 DiffMS bench",
+  "code_file": "diffms_bench.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": [],
+  "kernel_sources": [],
+  "competition_sources": [],
+  "machine_shape": "NvidiaTeslaT4"
+}

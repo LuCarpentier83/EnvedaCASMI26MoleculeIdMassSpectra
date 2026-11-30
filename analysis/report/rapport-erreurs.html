@@ -1,0 +1,271 @@
+<title>Où la pipeline se trompe</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a single reading column; one chart that splits the missing points by class, then one section per error. */
+:root {
+  --bg: #f4f6f8; --surface: #ffffff; --sunk: #eceff4; --ink: #17202c; --muted: #536075; --line: #d5dbe4;
+  --won: #3452c4; --c1: #0f766e; --c2: #b7791f; --c3: #c2410c; --won-soft: #e5eafb;
+  --font-d: 'Instrument Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-b: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-m: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0d121a; --surface: #151c27; --sunk: #1b2432; --ink: #e4e8ef; --muted: #9ba6b9; --line: #2b3547;
+  --won: #8ea4ff; --c1: #3fd0bd; --c2: #e6b34a; --c3: #fb8c5c; --won-soft: #1f2a4a; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0d121a; --surface: #151c27; --sunk: #1b2432; --ink: #e4e8ef; --muted: #9ba6b9; --line: #2b3547;
+  --won: #8ea4ff; --c1: #3fd0bd; --c2: #e6b34a; --c3: #fb8c5c; --won-soft: #1f2a4a; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-b); font-size: 15.5px; line-height: 1.6; }
+main { max-width: 860px; margin: 0 auto; padding-block: 32px 72px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 30px; }
+h1, h2, h3 { font-family: var(--font-d); margin: 0; letter-spacing: -0.01em; text-wrap: balance; line-height: 1.2; }
+h1 { font-size: clamp(1.8rem, 4.5vw, 2.5rem); font-weight: 700; }
+h2 { font-size: 1.35rem; font-weight: 600; }
+h3 { font-size: 1.05rem; font-weight: 600; }
+p { margin: 0; max-width: 70ch; }
+section { display: grid; gap: 12px; }
+.eyebrow { font-family: var(--font-m); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.lead { font-size: 1.08rem; }
+.muted { color: var(--muted); }
+.num { font-variant-numeric: tabular-nums; }
+code, .mono { font-family: var(--font-m); font-size: 0.88em; }
+ul, ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 72ch; }
+.summary { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; display: grid; gap: 12px; }
+.summary li b { font-family: var(--font-d); }
+.tag { display: inline-block; font-family: var(--font-m); font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: var(--sunk); color: var(--muted); vertical-align: 1px; }
+/* chart */
+.bar { display: flex; height: 34px; border-radius: 8px; overflow: hidden; background: var(--sunk); }
+.bar span { display: block; height: 100%; }
+.ticks { position: relative; height: 18px; font-family: var(--font-m); font-size: 11.5px; color: var(--muted); }
+.ticks span { position: absolute; transform: translateX(-50%); }
+.ticks span:first-child { transform: none; } .ticks span:last-child { transform: translateX(-100%); }
+.keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px 18px; font-size: 14px; }
+.keys div { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.sw { width: 12px; height: 12px; border-radius: 3px; flex: none; transform: translateY(1px); }
+figure { margin: 0; display: grid; gap: 8px; }
+figcaption { font-size: 13.5px; color: var(--muted); max-width: 70ch; }
+/* tables */
+.tw { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-m); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 500; }
+td.r, th.r { text-align: right; }
+tr.hl td { background: var(--won-soft); }
+.why { border-left: 3px solid var(--line); padding-left: 14px; display: grid; gap: 8px; }
+.err { display: grid; gap: 12px; padding-top: 6px; }
+.err-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.pill { font-family: var(--font-m); font-size: 12.5px; border-radius: 999px; padding: 3px 10px; color: var(--bg); }
+.idea { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 4px; }
+.scores td:nth-child(3) { font-weight: 600; }
+footer { color: var(--muted); font-size: 13px; display: grid; gap: 6px; max-width: 72ch; }
+</style>
+
+<main>
+<header style="display:grid;gap:12px">
+  <span class="eyebrow">CASMI 2026 · analyse de la nuit du 29 au 30 novembre</span>
+  <h1>Où la pipeline se trompe</h1>
+  <p class="lead">La copie du notebook 0,511 marque 0,511 sur 1. Il manque donc 0,489 point. Ce rapport estime où ces points se perdent, et pourquoi. On ne voit pas les réponses du vrai test : tout est déduit de molécules dont on connaît la réponse (le panel, l'entraînement) et de nos soumissions.</p>
+</header>
+
+<section class="summary">
+  <h2>En bref</h2>
+  <ul>
+    <li><b>La plus grosse perte : les molécules nouvelles (classe 3).</b> Environ 37 % des molécules du test public n'existent dans aucune base de données. La pipeline n'en retrouve presque aucune. Elles coûtent environ <b>0,35 point</b> sur les 0,49 qui manquent.</li>
+    <li><b>Deuxième perte : les molécules connues sans spectre public (classe 2).</b> Environ 44 % du test. La bonne réponse est souvent dans la liste, mais un <b>isomère</b> (même formule, atomes assemblés autrement) passe devant. Environ <b>0,12 point</b>.</li>
+    <li><b>Presque rien sur les molécules déjà mesurées (classe 1).</b> Environ 18 % du test, retrouvées à environ 90 %. Environ <b>0,02 point</b>.</li>
+    <li><b>La classe 3 est la plus grosse perte, mais la plus dure à corriger.</b> Les vraies molécules nouvelles ne sont atteignables par une ou deux petites modifications d'une molécule connue que dans 6 à 9 % des cas. La piste la plus réaliste reste donc de mieux départager les isomères de classe 2.</li>
+    <li><b>Le panel nous trompait sur la difficulté.</b> Ses 250 réponses sont des produits naturels très étudiés, alors que le test contient surtout des molécules obscures ou inédites. La documentation, qui fait l'essentiel du score sur le panel, aide beaucoup moins sur le test.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Où partent les 0,489 points manquants</h2>
+  <figure>
+    <div class="bar num" role="img" aria-label="Sur 1 point : 0,511 gagnés, environ 0,02 perdu sur la classe 1, 0,12 sur la classe 2 et 0,35 sur la classe 3.">
+      <span style="width:51.1%;background:var(--won)"></span><span style="width:2%;background:var(--c1)"></span><span style="width:12%;background:var(--c2)"></span><span style="width:34.9%;background:var(--c3)"></span>
+    </div>
+    <div class="ticks num"><span style="left:0">0</span><span style="left:25%">0,25</span><span style="left:50%">0,5</span><span style="left:75%">0,75</span><span style="left:100%">1</span></div>
+    <div class="keys num">
+      <div><span class="sw" style="background:var(--won)"></span><span><b>0,511</b> gagnés (notre score)</span></div>
+      <div><span class="sw" style="background:var(--c1)"></span><span><b>≈ 0,02</b> perdus, classe 1 <span class="muted">(0,01 à 0,03)</span></span></div>
+      <div><span class="sw" style="background:var(--c2)"></span><span><b>≈ 0,12</b> perdus, classe 2 <span class="muted">(0,08 à 0,17)</span></span></div>
+      <div><span class="sw" style="background:var(--c3)"></span><span><b>≈ 0,35</b> perdus, classe 3 <span class="muted">(0,30 à 0,39)</span></span></div>
+    </div>
+    <figcaption>Valeurs centrales d'une simulation qui fait varier toutes les hypothèses dans leur plage plausible ; entre parenthèses, l'intervalle où tombent 80 % des cas. Dans 100 % des cas compatibles avec nos soumissions, la classe 3 est la plus grosse perte.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>Comment je l'estime</h2>
+  <p>Les organisateurs cachent la part de chaque classe dans le test. Trois mesures permettent quand même de la retrouver.</p>
+  <div class="why">
+    <p><b>1. La part de classe 1 vient de notre première soumission.</b> La recherche de spectres seule (notebook 05) faisait 0,143 au classement. Elle ne peut trouver que les molécules qui ont des spectres publics, donc la classe 1. Sur le panel elle les retrouve à 0,93, mais les molécules du panel ont 175 spectres de référence en médiane. Un produit naturel typique avec des spectres publics en a 11 : à ce niveau la recherche les retrouve à environ 0,70. D'où une classe 1 d'environ <b>0,143 / 0,70 ≈ 20 %</b> (16 à 21 %).</p>
+    <p><b>2. La précision sur chaque classe vient du panel</b>, rejoué dans des situations qui imitent chaque classe : environ 0,9 pour la classe 1, entre 0,53 et 0,82 pour la classe 2 selon la documentation de la réponse (voir plus bas), et 0,02 à 0,12 pour la classe 3 (mesures du forum et du panel).</p>
+    <p><b>3. Notre soumission « documentation à moitié » tranche la question de la classe 2.</b> Si ses réponses étaient obscures, réduire la documentation aurait fait <b>gagner</b> des points. Elle en a fait perdre 0,027 : la majorité des réponses de classe 2 du test sont donc assez documentées (environ 70 %). On en déduit ensuite la part de classe 3 : c'est ce qui reste pour expliquer 0,511.</p>
+  </div>
+  <div class="tw"><table class="num">
+    <thead><tr><th>Classe</th><th class="r">part du test public</th><th class="r">précision de la pipeline</th><th class="r">points perdus</th></tr></thead>
+    <tbody>
+      <tr><td>1 · spectres publics</td><td class="r">≈ 18 %</td><td class="r">≈ 0,9</td><td class="r">≈ 0,02</td></tr>
+      <tr><td>2 · connue, sans spectre</td><td class="r">≈ 44 %</td><td class="r">≈ 0,73</td><td class="r">≈ 0,12</td></tr>
+      <tr class="hl"><td>3 · nouvelle</td><td class="r">≈ 37 %</td><td class="r">≈ 0,05</td><td class="r">≈ 0,35</td></tr>
+    </tbody>
+  </table></div>
+  <h3>La conclusion tient-elle si mes hypothèses sont fausses ?</h3>
+  <div class="tw"><table class="num">
+    <thead><tr><th>Hypothèse relâchée</th><th class="r">part de classe 3</th><th class="r">perdu classe 2</th><th class="r">perdu classe 3</th><th class="r">classe 3 &gt; classe 2</th></tr></thead>
+    <tbody>
+      <tr><td>aucune (chiffres du rapport)</td><td class="r">37 %</td><td class="r">0,12</td><td class="r">0,35</td><td class="r">100 % des cas</td></tr>
+      <tr><td>la classe 1 perd aussi jusqu'à 0,012 quand on réduit la documentation</td><td class="r">35 %</td><td class="r">0,14</td><td class="r">0,33</td><td class="r">99 %</td></tr>
+      <tr><td>la classe 3 est mieux trouvée que ne le dit le forum (jusqu'à 0,25)</td><td class="r">42 %</td><td class="r">0,10</td><td class="r">0,36</td><td class="r">100 %</td></tr>
+      <tr><td>la recherche de spectres trouve la classe 1 aussi bien que sur le panel</td><td class="r">36 %</td><td class="r">0,13</td><td class="r">0,34</td><td class="r">100 %</td></tr>
+      <tr><td>les trois à la fois</td><td class="r">39 %</td><td class="r">0,13</td><td class="r">0,34</td><td class="r">99 %</td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted">Un message du forum fait remarquer que la séparation publique/privée est de 31/69 et suppose que le test privé contient encore plus de molécules nouvelles. Rien ne le confirme, mais si c'est vrai, la classe 3 pèsera encore plus lourd au classement final.</p>
+</section>
+
+<section class="err">
+  <div class="err-head"><span class="pill" style="background:var(--c3)">erreur n° 1</span><h2>Les molécules nouvelles ne sont presque jamais trouvées</h2></div>
+  <p><b>Où :</b> classe 3, environ 37 % du test public. <b>Coût :</b> environ 0,35 point.</p>
+  <h3>Ce qu'on observe</h3>
+  <ul>
+    <li>Une molécule de classe 3 n'est ni dans PubChem ni dans COCONUT. Les trois moteurs cherchent dans des bases : ils ne peuvent pas la proposer. Seules les structures <b>inventées</b> peuvent être justes : les cousins du moteur 1, les nouveaux cousins de P5, les candidats virtuels de VT.</li>
+    <li>Sur le panel, quand on retire la bonne structure du catalogue, elle est <b>absente</b> de la liste du moteur 1 pour <b>151 molécules sur 250</b>. Et ce chiffre est flatteur : les molécules du panel ont des cousins très proches dans le catalogue. Une équipe du forum mesure que ce genre de simulation surestime d'environ 3 fois ce qu'on retrouve pour des molécules vraiment inédites.</li>
+    <li>À la place, le 1er est presque toujours un <b>isomère connu</b> (158 fois sur 165). Il ressemble assez peu à la réponse : ressemblance médiane 0,45 sur 1, même squelette dans seulement 45 cas sur 154.</li>
+    <li>Quand le bon cousin a bien été inventé, il reste derrière : dans <b>14 cas sur 14</b>, un candidat connu et mieux documenté passe devant. Une structure inventée a une documentation nulle, donc la note de documentation la pénalise toujours.</li>
+    <li>Au classement, les couches qui inventent des structures rapportent très peu : P5 +0,002. VT est en cours de mesure.</li>
+  </ul>
+  <h3>Les vraies molécules nouvelles sont hors de portée des petites modifications</h3>
+  <p>Pour avoir de vrais exemples de classe 3, j'ai pris les 142 produits naturels de la table (LOTUS, NPAtlas) qui ne sont ni dans PubChem ni dans le catalogue du moteur 1. J'ai cherché si on peut les obtenir en défaisant une ou deux modifications simples (−OH, −CH₃, −sucre) à partir d'une molécule connue :</p>
+  <div class="tw"><table class="num">
+    <thead><tr><th>Molécules</th><th class="r">atteignables en 1 modification</th><th class="r">en 2 modifications</th><th class="r">ressemblance au plus proche voisin connu</th></tr></thead>
+    <tbody>
+      <tr class="hl"><td>vraies « classe 3 » (142)</td><td class="r">6 %</td><td class="r">9 %</td><td class="r">0,67 (médiane)</td></tr>
+      <tr><td>réponses du panel retirées du catalogue (250)</td><td class="r">66 %</td><td class="r">71 %</td><td class="r">0,82</td></tr>
+    </tbody>
+  </table></div>
+  <p>Le panel surestime donc d'environ <b>dix fois</b> ce que la génération par petites modifications peut atteindre. Une vraie molécule nouvelle est presque toujours à plus de deux pas de tout ce qui est connu. Même avec un générateur parfait pour classer, on ne pourrait en retrouver qu'une sur dix environ.</p>
+  <h3>Pourquoi</h3>
+  <p>La pipeline est construite pour <b>retrouver</b> une molécule connue, pas pour en <b>imaginer</b> une nouvelle. Ses cousins viennent d'une liste fixe de petites modifications (+O, +sucre, −CH₂…). Une molécule vraiment nouvelle est souvent à plus d'un pas de tout ce qui existe. Et même trouvée, elle perd face aux molécules documentées.</p>
+</section>
+
+<section class="err">
+  <div class="err-head"><span class="pill" style="background:var(--c2)">erreur n° 2</span><h2>Chez les molécules connues, un isomère passe devant</h2></div>
+  <p><b>Où :</b> classe 2, environ 44 % du test public. <b>Coût :</b> environ 0,12 point.</p>
+  <h3>Ce qu'on observe</h3>
+  <ul>
+    <li>Toutes les erreurs de la liste du moteur 1 sur le panel sont des <b>isomères</b> : le 1er a la même formule que la réponse (12 sur 12 pour la classe 2, 19 sur 19 pour la classe 1). Une autre équipe du forum trouve 98 %. La masse n'est donc jamais le problème : 246 réponses sur 250 sont dans la fenêtre de masse.</li>
+    <li>Dans PubChem, une molécule a en médiane <b>858 isomères</b> dans sa fenêtre de masse. Le spectre seul (FPNet + GLACIER) met la réponse 1re pour seulement <b>72 molécules sur 250</b>, et la laisse hors des 60 premiers dans 77 cas.</li>
+    <li>FPNet met la réponse 1re pour <b>89 %</b> des molécules qu'il a vues à l'entraînement, mais seulement <b>42 %</b> de celles qu'il n'a jamais vues. Les molécules du test sont par nature jamais vues.</li>
+    <li>La <b>documentation</b> fait tout le reste. Le panel dit 0,97 quand la réponse est la plus documentée de sa fenêtre, et 0,47 dès que plus de 1 % des candidats sont mieux documentés qu'elle.</li>
+  </ul>
+  <h3>La documentation n'aide que les molécules étudiées</h3>
+  <p>J'ai rejoué la voie PubChem du panel en rendant la bonne réponse artificiellement moins documentée, sans toucher aux autres candidats :</p>
+  <div class="tw"><table class="num">
+    <thead><tr><th>Documentation de la réponse</th><th class="r">sans doc</th><th class="r">poids 0,075</th><th class="r">poids 0,15 (actuel)</th><th class="r">poids 0,25</th></tr></thead>
+    <tbody>
+      <tr><td>réelle (panel, médiane 13)</td><td class="r">0,512</td><td class="r">0,876</td><td class="r">0,948</td><td class="r">0,967</td></tr>
+      <tr><td>5,9 (produit naturel typique avec spectres)</td><td class="r">0,512</td><td class="r">0,722</td><td class="r">0,819</td><td class="r">0,855</td></tr>
+      <tr class="hl"><td>2,6 (produit naturel typique sans spectre)</td><td class="r">0,512</td><td class="r">0,547</td><td class="r">0,527</td><td class="r">0,493</td></tr>
+      <tr><td>0 (aucune)</td><td class="r">0,512</td><td class="r">0,346</td><td class="r">0,207</td><td class="r">0,115</td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted">Documentation = ln(1 + fiches PubChem) + ln(1 + articles PubMed). Parmi les 134 305 produits naturels connus sans aucun spectre public, 93 % sont sous 5.</p>
+  <p>Le moteur 1 a le même défaut. 99 % des produits naturels connus sans spectre sont dans son catalogue, donc c'est souvent lui qui décide pour la classe 2. Sa note de documentation (poids 0,15) coûte 0,056 point de MRR sur le panel quand la réponse est obscure (documentation 2,6), et 0,11 quand elle n'est pas documentée du tout. Au poids 0,25, ces pertes passent à 0,14 et 0,29.</p>
+  <h3>Pourquoi</h3>
+  <p>Départager des isomères à partir du seul spectre est difficile : ils ont les mêmes atomes, et seuls quelques pics changent. La pipeline compense en préférant la molécule la plus étudiée. Ça marche pour les molécules célèbres et ça échoue pour les obscures, puisque la réponse perd alors contre un isomère plus connu. Les erreurs du panel se concentrent d'ailleurs sur ses réponses les moins documentées : 25 des 38 erreurs.</p>
+</section>
+
+<section class="err">
+  <div class="err-head"><span class="pill" style="background:var(--c1)">erreur n° 3</span><h2>Les rares ratés sur les molécules déjà mesurées</h2></div>
+  <p><b>Où :</b> classe 1, environ 18 % du test public. <b>Coût :</b> environ 0,02 point.</p>
+  <ul>
+    <li>Quand la molécule a des spectres publics, la pipeline la retrouve en général. Sur le panel, la liste du moteur 1 fait 0,955 dans cette situation. Les 19 erreurs sont des isomères proches dont un spectre ressemble aussi (ressemblance médiane 0,66).</li>
+    <li>Le point faible, ce sont les molécules avec peu de références : la recherche de spectres tombe à 0,39 avec 1 à 5 spectres de référence, contre 0,96 au-delà de 20.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Ce qui ne pèse presque pas</h2>
+  <ul>
+    <li><b>La fenêtre de masse :</b> 246 réponses sur 250 sont dans la fenêtre de ±10 ppm, et le forum mesure 99 % des masses à moins de 5 ppm.</li>
+    <li><b>Le nombre de spectres par molécule, la masse, la famille chimique :</b> pas d'effet net sur le panel (MRR entre 0,83 et 0,95 selon les groupes ; un peu moins pour les sucres et les peptides, mais ce sont des groupes de 5 et 12 molécules).</li>
+    <li><b>Une exception à surveiller :</b> les molécules vues seulement en mode négatif réussissent moins bien (0,73 contre 0,94 en positif seul), mais elles ne sont que 18.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Combien on pourrait gagner, au mieux</h2>
+  <div class="tw"><table class="num">
+    <thead><tr><th>Amélioration</th><th>Gain maximal au classement public</th><th>Réaliste ?</th></tr></thead>
+    <tbody>
+      <tr class="hl"><td>Trier parfaitement les isomères quand la réponse est déjà dans les 5 premiers (classe 2)</td><td>+0,03 à +0,06</td><td>en partie : c'est un plafond, une vraie méthode n'en captera qu'une fraction</td></tr>
+      <tr><td>Trouver la classe 3 à 0,15 au lieu de 0,05</td><td>+0,037</td><td>difficile : seulement 6 à 9 % des vraies molécules nouvelles sont à portée des petites modifications</td></tr>
+      <tr><td>Changer la forme de la documentation (plafond, rang relatif)</td><td>+0,01 au plus</td><td>oui, mais chaque variante gagne sur les obscures ce qu'elle perd sur les célèbres</td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted">Le plafond « isomères » vient du panel : en remontant à la 1re place toutes les réponses classées de la 2e à la 5e, on gagne +0,074 avec la documentation et +0,138 avec le spectre seul. Multiplié par la part de classe 2 (environ 44 %), ça donne +0,03 à +0,06.</p>
+  <h2>Pistes (non appliquées)</h2>
+  <p class="muted">Ce sont des propositions. Je n'ai rien changé à la pipeline.</p>
+  <div class="idea"><h3>Pour la classe 3 : le plus gros réservoir, mais le plus dur</h3><p>Passer de 0,05 à 0,15 de précision sur ces molécules rapporterait environ +0,037 au classement public, plus que tous nos réglages fins réunis. Mais les petites modifications n'atteignent qu'environ 6 à 9 % des vraies molécules nouvelles. Générer plus loin avec des règles ne suffira donc pas. Il faudrait un vrai générateur de structures appris (MIST, DiffMS : le règlement les autorise), sans garantie : le forum ne rapporte encore aucun succès mesurable. Si on essaie, il faut valider sur les 142 vraies « classe 3 » de la table plutôt que sur le panel, qui surestime le gain d'environ dix fois.</p></div>
+  <div class="idea"><h3>Pour la classe 2 : la piste la plus réaliste</h3><p>Mieux départager les isomères sans s'appuyer sur la documentation : réglages de fragmentation (+0,065 mesuré par une équipe sur un panel d'isomères), GLACIER sur plus de candidats (il ne couvrait que 24 des 38 erreurs du panel). Autre idée : utiliser une documentation <b>relative</b>, c'est-à-dire juger la réponse par rapport à ses voisins de fenêtre plutôt qu'en valeur absolue.</p></div>
+  <div class="idea"><h3>Pour nos tests</h3><p>Juger chaque idée aussi sur des réponses rendues obscures (comme dans le tableau plus haut), et pas seulement sur le panel tel quel, qui est trop facile. Pour le choix final, privilégier ce qui aide la classe 3, puisque le test privé en contient peut-être davantage. Conséquence directe : VT est la seule couche qui vise la classe 3. La copie « sûre côté règles » sans VT pourrait donc coûter un peu plus au classement privé qu'au public.</p></div>
+</section>
+
+<section>
+  <h2>Ce que j'ai testé ensuite, en fin de nuit</h2>
+  <h3>1 · Mieux trier les isomères (classe 2)</h3>
+  <p><b>Pourquoi :</b> c'est la piste la plus réaliste du rapport. Un <b>juge</b> est ici une méthode qui note chaque candidat à partir du spectre. On en a quatre : FPNet (il prédit l'empreinte de la molécule, la liste de ses morceaux, et la compare à celle du candidat) ; GLACIER et ICEBERG (des <b>simulateurs</b> : ils calculent le spectre qu'aurait chaque candidat, et on le compare au spectre mesuré) ; MetFrag allégé (il casse le candidat sur ordinateur et compte les pics que ces morceaux expliquent). <b>Attendu :</b> les simulateurs devraient aider quand la documentation ne départage plus les isomères.</p>
+  <p><b>Le banc :</b> 144 molécules du panel où la réponse a au moins un isomère dans la liste et où tous les juges ont noté tous les isomères. On mesure le MRR de la réponse parmi ses isomères, avec sa documentation réelle, puis rendue obscure (5,9 et 2,6 comme plus haut).</p>
+  <div class="tw"><table class="num">
+    <thead><tr><th>Tri des isomères</th><th class="r">doc réelle</th><th class="r">doc 5,9</th><th class="r">doc 2,6</th><th class="r">mélange classe 2</th></tr></thead>
+    <tbody>
+      <tr><td>FPNet + documentation, sans simulateur</td><td class="r">0,879</td><td class="r">0,587</td><td class="r">0,304</td><td class="r">0,502</td></tr>
+      <tr><td>pipeline actuelle (+ GLACIER poids 1)</td><td class="r">0,916</td><td class="r">0,706</td><td class="r">0,458</td><td class="r">0,631</td></tr>
+      <tr class="hl"><td>GLACIER poids 2 + ICEBERG poids 1</td><td class="r">0,898</td><td class="r">0,773</td><td class="r">0,575</td><td class="r">0,714</td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted">Mélange classe 2 = 70 % de réponses à documentation 5,9 et 30 % à 2,6. Juges seuls, sans documentation : GLACIER 0,577, ICEBERG 0,557, FPNet 0,449, MetFrag allégé 0,17.</p>
+  <p><b>Obtenu sur le banc :</b> conforme à l'attendu. +0,08 sur le mélange classe 2, −0,018 sur les réponses célèbres. J'ai donc construit et soumis la copie correspondante (« isomères GLACIER 2 + ICEBERG 1 »), avec une prédiction de +0,01 à +0,03 au classement.</p>
+  <p class="idea"><b>Obtenu au classement : 0,428, soit −0,083.</b> Le banc s'est trompé de sens, et de beaucoup : 0,083, c'est environ 21 molécules publiques qui perdent la 1re place. Trois raisons.</p>
+  <ol>
+    <li><b>Les auteurs l'avaient déjà mesuré.</b> Une note dans la pipeline dit qu'ajouter ICEBERG à cette étape avait fait passer leur score de 0,417 à 0,402, et qu'ils l'ont coupé exprès. Je l'avais ratée.</li>
+    <li><b>Mon banc partait d'un classement plus faible que la vraie pipeline.</b> Il triait des listes PubChem notées par FPNet et la documentation seulement. Dans la vraie pipeline, le classement de départ contient aussi la correspondance avec les spectres de bibliothèque, l'indice le plus fiable pour la classe 1. L'étape finale additionne ce classement (poids 1) et les simulateurs (GLACIER 2 + ICEBERG 1, donc 3 au total) : les simulateurs passent par-dessus. Le banc ne pouvait pas voir ce coût.</li>
+    <li><b>Les simulateurs reconnaissent un peu les molécules célèbres.</b> Mesuré sur le banc, en coupant les 144 réponses en trois tiers selon leur documentation : GLACIER trie les isomères à 0,52 pour le tiers le moins documenté et à 0,62 pour le plus documenté, ICEBERG à 0,50 et 0,60, FPNet (témoin) à 0,47 et 0,50. Même le tiers « peu documenté » du panel reste célèbre (documentation 9, contre 2,6 typiquement en classe 2). Sur le vrai test, les simulateurs sont donc sans doute moins bons que sur le banc.</li>
+  </ol>
+  <p><b>Leçon :</b> rendre la réponse « obscure » dans le banc ne suffit pas. Il faut aussi tester un changement avec tous les indices que la vraie pipeline a à cette étape, et juger chaque modèle appris sur des molécules qu'il n'a pas vues. Avant de toucher une étape, relire les notes des auteurs : ils ont souvent déjà essayé.</p>
+  <h3>2 · Classe 3 : repérer les molécules nouvelles et remonter les structures inventées</h3>
+  <p><b>Pourquoi :</b> quand aucun candidat connu n'explique bien le spectre, la réponse est peut-être une molécule nouvelle ; la pipeline en invente quelques-unes (petites modifications de molécules connues), qu'on pourrait alors remonter en tête. <b>Attendu :</b> un petit gain si la bonne structure inventée est souvent dans la liste, mais derrière des molécules connues.</p>
+  <p><b>Le banc dur :</b> 53 molécules du panel dont la structure la plus proche encore au catalogue lui ressemble à moins de 0,75 (sur 1). La pipeline y fait 0,179.</p>
+  <p><b>Obtenu :</b> +0,001 au mieux. Quand la bonne structure inventée est dans la liste, elle est déjà 1re. Le problème est donc que la pipeline n'invente pas la bonne structure, pas qu'elle la classe mal.</p>
+  <h3>3 · Classe 3 : un générateur appris, DiffMS, sur GPU Kaggle</h3>
+  <p><b>Pourquoi :</b> DiffMS construit une structure à partir de la formule et du spectre, sans partir d'une molécule connue. C'est un <b>modèle de diffusion</b> : il part d'atomes reliés au hasard selon la formule et corrige les liaisons pas à pas, guidé par le spectre. Il peut donc atteindre des molécules hors de portée des petites modifications. <b>Attendu :</b> environ 4 % de structures exactes sur des molécules vraiment nouvelles, d'après son article ; à comparer aux 17 % de 1res places de la pipeline sur le banc dur.</p>
+  <p id="diffms"><b>Obtenu :</b> en cours.</p>
+</section>
+
+<section>
+  <h2>Ce que ça prédit pour les soumissions de cette nuit</h2>
+  <div class="tw"><table class="num scores">
+    <thead><tr><th>Soumission</th><th>Prédiction</th><th>Score</th></tr></thead>
+    <tbody id="scores">
+      <tr><td>APRIOR plus fort</td><td>±0,004, du bruit (places 2 à 25 seulement)</td><td>0,506 (−0,005) : un peu moins bien, à la limite du bruit ; on garde le poids 0,5</td></tr>
+      <tr><td>APRIOR avec verrou</td><td>±0,008 (quelques échanges de la place 1)</td><td>en calcul</td></tr>
+      <tr><td>Documentation × 1,5</td><td>0 à +0,01 : la classe 2 est en majorité documentée, mais une partie obscure y perd</td><td>en calcul</td></tr>
+      <tr><td>Sans VT</td><td>0 à −0,004 : VT ne vise que la classe 3, où l'on trouve très peu</td><td>en calcul</td></tr>
+      <tr><td>Isomères GLACIER 2 + ICEBERG 1</td><td>+0,01 à +0,03 : meilleur tri des isomères obscurs, légère perte sur les célèbres</td><td>0,428 (−0,083) : grosse erreur de prédiction, expliquée plus haut</td></tr>
+      <tr><td>Documentation × 2</td><td>inconnue : dépend de ce que donne × 1,5</td><td>pas soumise : limite du jour atteinte</td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted">La copie « isomères » est partie deux fois (00 h 20 UTC, à 34 secondes d'écart) : le programme d'envoi de Kaggle a renvoyé sa requête de lui-même. Ce doublon a pris la 5e place du jour, et la copie « documentation × 2 » a été refusée. Les deux envois « isomères » ont donné exactement le même score (0,428) : la pipeline est déterministe, elle redonne le même résultat à chaque exécution. Les écarts entre nos copies viennent donc bien des changements, pas du hasard d'exécution.</p>
+</section>
+
+<footer>
+  <p><b>Limites.</b> La part des classes est une estimation indirecte : si une hypothèse est fausse (par exemple la précision sur la classe 3), les chiffres bougent. Les fourchettes données couvrent les plages plausibles. Le panel est optimiste (ses molécules sont célèbres et certains modèles les ont vues). La conclusion principale (la classe 3 coûte le plus) tient dans toutes les simulations compatibles avec nos soumissions.</p>
+  <p><b>Sources.</b> Jeu de données « natural-product panel benchmark » (rejeu de la pipeline publique sur 250 produits naturels), table des produits naturels, train.parquet, nos soumissions (0,143 ; 0,511 ; documentation à moitié 0,484), page des données et forum du concours. Scripts : <code>night_*.py</code> dans le dossier de travail.</p>
+</footer>
+</main>
