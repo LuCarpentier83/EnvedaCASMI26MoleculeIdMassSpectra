@@ -20,6 +20,15 @@ Every change is optional and they combine, so one call builds a single-change te
                       vt also unmounts its four datasets (tables casmi26-vt0 / casmi26-vtlp, which have no public
                       generator, and the two tier scorers casmi-scorer-x1full / casmi26-scorer-v2-model, which no
                       other cell uses: cell 7 explicitly excludes them in favour of the v80 scorer)
+  --parent-spectrum   VT parent-spectrum evidence, the one change of the public 0.512 notebook (ishankarnick, Apache 2.0)
+                      over the VT cell we share: a VT candidate (a known pool structure changed by one step) gains when the
+                      query spectrum matches the train.parquet spectra of that known structure. Its VT module
+                      (reference/public_0512_parent_spectrum/vt_channel, pinned by sha256: ours plus the evidence code)
+                      replaces ours in cell 23, VT_CFG gets PS {'w': 1.0, 'minm': 4, 'gate': False} as in the 0.512 notebook, our K 100 /
+                      NEURAL_K 80 stay, and the dataset casmi26-vtpid (parent pool pid of each casmi26-vt0 row) is mounted
+  --ps-weight W       with --parent-spectrum: evidence weight PS w (0.512 value 1.0; its author found 2.0 worse offline)
+  --ps-min-peaks N    with --parent-spectrum: matched peaks below which the evidence counts as 0 (PS minm, 0.512 value 4)
+  --vt-kmax N         VT score inserts per molecule (cell 23 VT_RULE kmax, public value 1; the rest go to the fill block)
 
 usage:
   python tools/make_0511_variant.py --out kaggle/public_0511_documentation_x1_5 \
@@ -39,6 +48,10 @@ p.add_argument('--aprior-sure', action='store_true')
 p.add_argument('--aprior-gap', type=float, default=4.0)
 p.add_argument('--final-isomers', default=None, help='ICE,GL weights in frozen cell 49, e.g. 1,2')
 p.add_argument('--off', nargs='*', default=[], choices=['aprior', 'npx', 'e180x', 'vt'])
+p.add_argument('--parent-spectrum', action='store_true')
+p.add_argument('--ps-weight', type=float, default=1.0)
+p.add_argument('--ps-min-peaks', type=int, default=4)
+p.add_argument('--vt-kmax', type=int, default=None)
 a = p.parse_args()
 
 src, dst = Path(a.source), Path(a.out)
@@ -152,6 +165,59 @@ if 'vt' in a.off:
     assert all(d in meta['dataset_sources'] for d in VT_DATASETS)
     meta['dataset_sources'] = [d for d in meta['dataset_sources'] if d not in VT_DATASETS]
     changes.append('VT off, its 4 datasets unmounted')
+
+# ---------- VT parent-spectrum evidence (cell 23) ----------
+PS_MODULE = Path('reference/public_0512_parent_spectrum/vt_channel')
+PS_PINS = {  # sha256[:16] of (our copy's module, the 0.512 module): the pair whose diff was read, see the reference README
+    'vt_core.py': ('689e6af70739e97a', '7f1c1b640dd676eb'),
+    'vt_runner.py': ('bef1ac18b3a4c213', '0e55f149172fc395'),
+    'vt_kit_features.py': ('a97ad9b3ab371151', 'a97ad9b3ab371151'),
+    'vt_kit_model.py': ('2547418857386d1c', '2547418857386d1c'),
+}
+if a.parent_spectrum:
+    assert 'vt' not in a.off, '--parent-spectrum needs VT on'
+    c23 = get_text(23)
+    old_line = [ln for ln in c23.split('\n') if ln.startswith('_VT_FILES = ')]
+    assert len(old_line) == 1, len(old_line)
+    old_files, new_files = ast.literal_eval(old_line[0][len('_VT_FILES = '):]), {}
+    assert list(old_files) == list(PS_PINS), list(old_files)
+    for name, b64 in old_files.items():
+        old = base64.b64decode(b64)
+        new = (PS_MODULE / name).read_bytes().replace(b'\r\n', b'\n')   # a Windows checkout may hold CRLF
+        assert (hashlib.sha256(old).hexdigest()[:16], hashlib.sha256(new).hexdigest()[:16]) == PS_PINS[name], name
+        new_files[name] = base64.b64encode(new).decode('ascii')
+    c23 = replace_once(c23, old_line[0], '_VT_FILES = ' + repr(new_files))
+    ps_cfg = f"{{'w': {a.ps_weight!r}, 'minm': {a.ps_min_peaks}, 'gate': False}}"
+    ps_note = '' if (a.ps_weight, a.ps_min_peaks) == (1.0, 4) else \
+        f'# ours: PS w {a.ps_weight!r} and minm {a.ps_min_peaks} (0.512 values: w 1.0, minm 4)\n'
+    c23 = replace_once(c23, "'K': 100, 'NEURAL_K': 80}\n",
+                       "'K': 100, 'NEURAL_K': 80, 'PS': " + ps_cfg + "}\n"
+                       '# ours: parent-spectrum evidence (PS) from the public 0.512 notebook (ishankarnick, Apache 2.0); K 100 / NEURAL_K 80 kept\n'
+                       + ps_note)
+    npl = "        cfg['NPL'] = _vt_find(cfg['NPL']); print('[vt] np prior', cfg['NPL'], flush=True)\n"
+    c23 = replace_once(c23, npl, npl +
+                       "    if cfg.get('PS'):                          # parent-spectrum evidence: parent pool pid per tier row + the competition's train spectra\n"
+                       "        _ps = dict(cfg['PS']); _ps['pid'] = _vt_find('vt_pid.npy'); _ps['train'] = os.path.join(comp, 'train.parquet')\n"
+                       "        assert os.path.isfile(_ps['train']), _ps['train']; cfg['PS'] = _ps; print('[vt] parent spectra', _ps, flush=True)\n")
+    set_text(23, c23)
+    ds = meta['dataset_sources']
+    assert 'ishankarnick/casmi26-vtpid' not in ds
+    ds.insert(ds.index('ishankarnick/casmi26-vtlp') + 1, 'ishankarnick/casmi26-vtpid')
+    changes.append(f'VT parent-spectrum evidence (public 0.512 module, PS w {a.ps_weight!r}, minm {a.ps_min_peaks}, gate off; '
+                   'K 100 / NEURAL_K 80 kept), dataset casmi26-vtpid mounted')
+else:
+    assert (a.ps_weight, a.ps_min_peaks) == (1.0, 4), '--ps-weight / --ps-min-peaks need --parent-spectrum'
+
+# ---------- VT score inserts per molecule (cell 23 VT_RULE kmax) ----------
+if a.vt_kmax is not None:
+    assert 'vt' not in a.off, '--vt-kmax needs VT on'
+    c23 = get_text(23)
+    rule = [ln for ln in c23.split('\n') if ln.startswith('VT_RULE = ')]
+    assert len(rule) == 1 and rule[0].count("'kmax': 1,") == 1, rule
+    c23 = replace_once(c23, rule[0], rule[0].replace("'kmax': 1,", f"'kmax': {a.vt_kmax},") +
+                       f'\n# ours: kmax 1 -> {a.vt_kmax}, up to {a.vt_kmax} VT candidates may be inserted by score comparison')
+    set_text(23, c23)
+    changes.append(f'VT kmax 1 -> {a.vt_kmax}')
 
 assert changes, 'no change requested'
 assert len(nb['cells']) == n_cells
