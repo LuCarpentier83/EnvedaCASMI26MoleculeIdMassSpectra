@@ -29,6 +29,13 @@ Every change is optional and they combine, so one call builds a single-change te
   --ps-weight W       with --parent-spectrum: evidence weight PS w (0.512 value 1.0; its author found 2.0 worse offline)
   --ps-min-peaks N    with --parent-spectrum: matched peaks below which the evidence counts as 0 (PS minm, 0.512 value 4)
   --vt-kmax N         VT score inserts per molecule (cell 23 VT_RULE kmax, public value 1; the rest go to the fill block)
+  --isomer-simulator-cell  appends the one cell of the public 0.514 notebook (adityaraj0612 exp355, Apache 2.0; 0.511 without
+                      it): after every other cell, the same-formula candidates of each final top 25 are re-ordered by
+                      1/(rank+1) + 0.5 z(ICEBERG) + 0.5 z(GLACIER), where each z compares a simulated spectrum with the
+                      measured one. The hardened form of the cell (kozykappa, Apache 2.0: session guard, fail closed,
+                      validated write) is used with its GLACIER input set back to exp355's; it runs in the scoring rerun
+                      only. The datasets ahmedberatozer/casmi26-glacier and casmi26-iceberg are mounted as in exp355
+                      (see reference/public_0514_isomer_simulators)
 
 usage:
   python tools/make_0511_variant.py --out kaggle/public_0511_documentation_x1_5 \
@@ -52,6 +59,7 @@ p.add_argument('--parent-spectrum', action='store_true')
 p.add_argument('--ps-weight', type=float, default=1.0)
 p.add_argument('--ps-min-peaks', type=int, default=4)
 p.add_argument('--vt-kmax', type=int, default=None)
+p.add_argument('--isomer-simulator-cell', action='store_true')
 a = p.parse_args()
 
 src, dst = Path(a.source), Path(a.out)
@@ -219,8 +227,31 @@ if a.vt_kmax is not None:
     set_text(23, c23)
     changes.append(f'VT kmax 1 -> {a.vt_kmax}')
 
+# ---------- final isomer re-ranking by the forward models (new last cell, public 0.514) ----------
+SIM_CELL = Path('reference/public_0514_isomer_simulators/hardened_final_cell.py')
+SIM_CELL_SHA = '204a7bcab1e15c72'   # sha256[:16] of the hardened cell as published (kozykappa V12), read before use
+SIM_DATASETS = ['ahmedberatozer/casmi26-glacier', 'ahmedberatozer/casmi26-iceberg']
+if a.isomer_simulator_cell:
+    code = SIM_CELL.read_bytes().replace(b'\r\n', b'\n')       # a Windows checkout may hold CRLF
+    assert hashlib.sha256(code).hexdigest()[:16] == SIM_CELL_SHA, 'hardened cell changed'
+    code = replace_once(code.decode('utf-8'),
+                        "ICEGL_GL_POLICY = 'H1N1'   # 'H1N1' (default) | 'N1': exp355 GL input + proxies only where it had no spectrum | 'AS355'\n",
+                        "ICEGL_GL_POLICY = 'AS355'  # ours: GLACIER input exactly as exp355 (public 0.514); the hardened copy's default "
+                        "'H1N1' has no public score\n")
+    code = ('# ours: final isomer re-ranking by the ICEBERG + GLACIER forward models, the one cell of the public 0.514 notebook\n'
+            '# (adityaraj0612 exp355, Apache 2.0) in its hardened form (kozykappa, Apache 2.0): session guard, fail closed,\n'
+            '# validated write; GLACIER input policy set back to exp355. See reference/public_0514_isomer_simulators.\n' + code)
+    nb['cells'].append({'id': 'icegl0514', 'cell_type': 'code', 'source': code.rstrip('\n'), 'metadata': {}, 'outputs': [],
+                        'execution_count': None})
+    ds = meta['dataset_sources']
+    assert not any(d in ds for d in SIM_DATASETS)
+    i = ds.index('sanpier/catalogue-experiment-saner')
+    ds[i:i] = SIM_DATASETS
+    changes.append('final isomer re-ranking by ICEBERG + GLACIER (public 0.514 cell, exp355 GLACIER input), '
+                   'datasets casmi26-glacier and casmi26-iceberg mounted')
+
 assert changes, 'no change requested'
-assert len(nb['cells']) == n_cells
+assert len(nb['cells']) == n_cells + int(a.isomer_simulator_cell)
 for i, c in enumerate(nb['cells']):
     if c['cell_type'] == 'code' and not get_text(i).lstrip().startswith(('%', '!')):
         compile(get_text(i), f'cell {i}', 'exec')
