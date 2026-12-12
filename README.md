@@ -52,6 +52,36 @@ Work for the Kaggle competition [Enveda CASMI 2026](https://www.kaggle.com/compe
 | `kaggle/public_0524_leader_locked_fusion/` | the 0.524 copy with its unlocked ICE/GL fusion (0.5/0.5) replaced by the leader-locked one of the 0.522 notebooks (ranks 2-25 only, 0.8/0.8) (`tools/make_weak_group_variant_copy.py --leader-lock 0.8 0.8`). |
 | `kaggle/public_0524_leader_locked_glacier_only/` | the same with GLACIER only on ranks 2-25 (ICE 0, GL 0.8). |
 | `kaggle/public_0524_leader_locked_wider_weak_group/` | the leader-locked 0.524 with a wider weak group (best library cosine below 0.90 instead of 0.825, `--lib-tau 0.9`). |
+| `kaggle/public_0526_six_source_fusion_h1n1_unchanged/` | private copy, unchanged, of jnliang's public 0.526 notebook (casmi-e160-0524-strat-keep1-6p-h1n1): the 0.524 notebook with its late cell replaced by a six-source isomer fusion (ICEBERG, GLACIER and four scorer models, weights summing to 1, leader locked, H1N1 GLACIER policy). |
+| `kaggle/public_0526_stronger_simulators/` | the 0.526 copy with ICEBERG and GLACIER weighted 0.4/0.4 instead of 0.25/0.25 inside the six-source fusion (`tools/make_six_source_variant_copy.py --sim-weights 0.4 0.4`). |
+| `kaggle/public_0526_narrower_weak_group/` | the 0.526 copy with a narrower weak group (best library cosine below 0.75 instead of 0.825, `--lib-tau 0.75`): more molecules keep the six-source fusion. |
+| `kaggle/public_0526_wider_weak_group/` | the 0.526 copy with a wider weak group (below 0.90, `--lib-tau 0.9`): fewer molecules keep the six-source fusion. |
+| `kaggle/public_0531_neural_rank1_swap_unchanged/` | private copy, unchanged, of sanpier's public 0.531 notebook (casmi26-lb-0-531-neural-rank-1-swap): the six-source fusion notebook with the analog channel (0.527) plus a final cell that, on at most 15 lists no simulator could score, moves to rank 1 a same-formula candidate that the four scorer models all rate above the leader. |
+| `kaggle/public_0531_swap_on_more_lists/` | the 0.531 copy with the rank-1 swap allowed on at most 30 lists instead of 15 (`tools/make_rank1_swap_variant_copy.py --cap 30`). |
+| `kaggle/public_0531_swap_on_fewer_lists/` | the 0.531 copy with the rank-1 swap allowed on at most 8 lists (`--cap 8`). |
+| `kaggle/public_0531_swap_looser_library_guard/` | the 0.531 copy with the swap's library guard at 0.90 instead of 0.825 (`--lib-guard 0.9`): lists with a best library cosine between 0.825 and 0.90 may now be swapped. |
+| `kaggle/public_0531_swap_also_on_scored_lists/` | the 0.531 copy whose swap also runs on at most 8 lists that ICEBERG or GLACIER scored (`--also-scored-lists 8`): the cell already computes this second swap but the public notebook does not apply it. |
+| `kaggle/public_0531_swap_everywhere_no_limit/` | the 0.531 copy whose swap runs on every list with an agreed challenger: no list cap, no library guard, simulator-scored lists included (`--cap 400 --no-lib-guard --also-scored-lists 400`). |
+| `kaggle/public_0531_swap_three_of_four_models/` | the 0.531 copy whose swap needs only three of the four scorer models above the leader, on up to 30 unscored and 15 simulator-scored lists (`--three-of-four --cap 30 --also-scored-lists 15`). |
+| `tools/make_late_stage_variant_copy.py` | builds a copy of the public 0.531 notebook with one late stage changed: STRAT cell off, STRAT reversed, or the six-source fusion allowed to move rank 1. |
+| `tools/make_twelve_model_fusion_variant_copy.py` | builds a copy of a 0.532-family notebook with its 12-architecture fusion (neon17) changed: rank 1 unlocked, library shield, or fusion weight. |
+| `tools/make_six_source_fusion_tuning_copy.py` | retunes the six-source same-formula fusion of the 0.534 notebook: all weights scaled, heavier simulators, or a softer rank prior. |
+| `tools/make_weak_group_fusion_copy.py` | adds a cell after STRAT that re-applies the six-source fusion to the lists STRAT restored, reusing the cached simulator and scorer scores. |
+| `kaggle/public_0531_late_stages_for_all/` | the 0.531 copy with the STRAT cell off (`--strat-off`): the weak group keeps the late stages instead of its pre-overlay list. |
+| `kaggle/public_0531_late_stages_undone_nonweak/` | the 0.531 copy with STRAT reversed (`--strat-nonweak`): the late stages are undone for the non-weak molecules and kept for the weak group. |
+| `kaggle/public_0531_fusion_moves_rank1/` | the 0.531 copy whose six-source same-formula fusion reorders rank 1 too (`--fusion-moves-rank1`). |
+| `kaggle/public_0532_iter17_fusion_unchanged/` | private unchanged copy of the public 0.532 notebook (cosmorin: the 0.531 stack + a ranks 2-25 fusion of 12 scorer architectures, rank 1 locked). |
+| `kaggle/public_0532_stronger_12model_fusion/` | the 0.532 copy with the 12-architecture ranks 2-25 fusion weighted twice as much against the rank prior (`NEON17_W_LOG` 0.31 -> 0.62). |
+| `kaggle/public_0532_fusion_moves_rank1/` | the 0.532 copy whose six-source same-formula fusion reorders rank 1 too (`--fusion-moves-rank1`, the change that gave 0.532 on the 0.531 base). |
+| `kaggle/public_0534_twelve_fusion_moves_rank1/` | the 0.534 copy whose 12-architecture fusion reorders rank 1 too (`tools/make_twelve_model_fusion_variant_copy.py --rank1`). |
+| `kaggle/public_0534_twelve_fusion_more_lists/` | the 0.534 copy with the 12-architecture fusion on more lists (`--lib-shield 0.90`, was 0.80). |
+| `kaggle/public_0534_twelve_fusion_lighter/` | the 0.534 copy with a lighter 12-architecture fusion (`--w-log 0.20`, was 0.31). |
+| `kaggle/public_0534_six_source_models_louder/` | the 0.534 copy with every six-source fusion weight x1.5 (`tools/make_six_source_fusion_tuning_copy.py --model-scale 1.5`). |
+| `kaggle/public_0534_six_source_heavier_simulators/` | the 0.534 copy with ICEBERG and GLACIER weighing more inside the six-source fusion (`--heavier-simulators`). |
+| `kaggle/public_0534_six_source_log_prior/` | the 0.534 copy whose six-source fusion uses a -log(1+i) rank prior instead of 1/(i+1) (`--log-prior`). |
+| `kaggle/public_0534_weak_group_fusion/` | the 0.534 copy with one cell after STRAT that applies the six-source fusion (rank 1 unlocked) again to the weak-group lists STRAT restored (`tools/make_weak_group_fusion_copy.py`). |
+| `kaggle/public_0534_weak_group_fusion_both_simulators/` | the same, only on lists where ICEBERG and GLACIER both scored (`--both-simulators-only`). |
+| `kaggle/public_0534_six_source_models_quieter/` | the 0.534 copy with every six-source fusion weight x0.75 (`--model-scale 0.75`). |
 | `kaggle/public_0515_library_counter_evidence/`, `kaggle/public_0515_library_counter_evidence_rank1/` | the 0.515 copy with one cell appended, `tools/library_counter_evidence_cell.py`: a top-25 candidate with at least 3 reference spectra (same adduct, train libraries) whose best cosine with the molecule's spectra is below 0.3 moves to the end of its list; the `rank1` copy also moves the leader to rank 2 below 0.2. On the 250 timsTOF examples the right structure falls below 0.3 for 3.6 % of molecules with 3 references, a same-formula isomer for 66 % |
 | `reference/public_0495/` | the public 0.495 notebook (outputs stripped) and its decoded embedded sources |
 | `reference/public_0514_isomer_simulators/` | the final isomer re-ranking cell of the public 0.514 notebook (exp355, adityaraj0612) and its hardened form (kozykappa), both Apache 2.0, with the leaderboard evidence and how our copies use it |
@@ -70,6 +100,8 @@ Work for the Kaggle competition [Enveda CASMI 2026](https://www.kaggle.com/compe
 | `tools/documented_isomer_challenger_cell.py` | a fail-closed cell that runs the formula-consensus overlay's corroborated_challenger mode on the submission and only takes its new leader (a well-documented same-formula candidate from ranks 2-3). |
 | `tools/make_fusion_tuned_copy.py` | builds a kernel folder from a 0.522 leader-locked fusion notebook with only its fusion cell tuned: `--weights ICE GL` for ranks 2-25, `--agree-r1` to open rank 1 when both simulators agree. |
 | `tools/make_weak_group_variant_copy.py` | builds a kernel folder from the 0.524 notebook with its fusion leader-locked (`--leader-lock ICE GL`) and/or its weak-group threshold changed (`--lib-tau`). |
+| `tools/make_six_source_variant_copy.py` | builds a kernel folder from the 0.526 notebook with the ICEBERG/GLACIER weights of its six-source fusion (`--sim-weights ICE GL`, the cell is stored compressed and is re-encoded) and/or its weak-group threshold (`--lib-tau`) changed. |
+| `tools/make_rank1_swap_variant_copy.py` | builds a kernel folder from the 0.531 notebook with the settings of its rank-1 swap cell changed: number of lists swapped at most (`--cap`) and library guard (`--lib-guard`). |
 | `analysis/` | error analysis of the 0.511 pipeline and its follow-up tests (isomer bench, class-3 bench, DiffMS kernel builder), with the French report `analysis/report/rapport-erreurs.html`; see `analysis/README.md` |
 | `data/` | competition data (not versioned) |
 
