@@ -66,7 +66,7 @@ Work for the Kaggle competition [Enveda CASMI 2026](https://www.kaggle.com/compe
 | `tools/make_late_stage_variant_copy.py` | builds a copy of the public 0.531 notebook with one late stage changed: STRAT cell off, STRAT reversed, or the six-source fusion allowed to move rank 1. |
 | `tools/make_twelve_model_fusion_variant_copy.py` | builds a copy of a 0.532-family notebook with its 12-architecture fusion (neon17) changed: rank 1 unlocked, library shield, or fusion weight. |
 | `tools/make_six_source_fusion_tuning_copy.py` | retunes the six-source same-formula fusion of the 0.534 notebook: all weights scaled, heavier simulators, or a softer rank prior. |
-| `tools/make_weak_group_fusion_copy.py` | adds a cell after STRAT that re-applies the six-source fusion to the lists STRAT restored, reusing the cached simulator and scorer scores. |
+| `tools/make_weak_group_fusion_copy.py` | adds a cell after STRAT that re-applies the six-source fusion to the lists STRAT restored, reusing the cached simulator and scorer scores. Note: in a commit run the fusion only scores 12 smoke molecules, so the cell only acts in the scoring rerun. |
 | `kaggle/public_0531_late_stages_for_all/` | the 0.531 copy with the STRAT cell off (`--strat-off`): the weak group keeps the late stages instead of its pre-overlay list. |
 | `kaggle/public_0531_late_stages_undone_nonweak/` | the 0.531 copy with STRAT reversed (`--strat-nonweak`): the late stages are undone for the non-weak molecules and kept for the weak group. |
 | `kaggle/public_0531_fusion_moves_rank1/` | the 0.531 copy whose six-source same-formula fusion reorders rank 1 too (`--fusion-moves-rank1`). |
@@ -81,6 +81,7 @@ Work for the Kaggle competition [Enveda CASMI 2026](https://www.kaggle.com/compe
 | `kaggle/public_0534_six_source_log_prior/` | the 0.534 copy whose six-source fusion uses a -log(1+i) rank prior instead of 1/(i+1) (`--log-prior`). |
 | `kaggle/public_0534_weak_group_fusion/` | the 0.534 copy with one cell after STRAT that applies the six-source fusion (rank 1 unlocked) again to the weak-group lists STRAT restored (`tools/make_weak_group_fusion_copy.py`). |
 | `kaggle/public_0534_weak_group_fusion_both_simulators/` | the same, only on lists where ICEBERG and GLACIER both scored (`--both-simulators-only`). |
+| `kaggle/public_0534_weak_group_fusion_keep_rank1/` | the same, but rank 1 stays: the fusion only reorders ranks 2-25 of the restored lists (`--keep-rank1`). |
 | `kaggle/public_0534_six_source_models_quieter/` | the 0.534 copy with every six-source fusion weight x0.75 (`--model-scale 0.75`). |
 | `kaggle/public_0515_library_counter_evidence/`, `kaggle/public_0515_library_counter_evidence_rank1/` | the 0.515 copy with one cell appended, `tools/library_counter_evidence_cell.py`: a top-25 candidate with at least 3 reference spectra (same adduct, train libraries) whose best cosine with the molecule's spectra is below 0.3 moves to the end of its list; the `rank1` copy also moves the leader to rank 2 below 0.2. On the 250 timsTOF examples the right structure falls below 0.3 for 3.6 % of molecules with 3 references, a same-formula isomer for 66 % |
 | `reference/public_0495/` | the public 0.495 notebook (outputs stripped) and its decoded embedded sources |
