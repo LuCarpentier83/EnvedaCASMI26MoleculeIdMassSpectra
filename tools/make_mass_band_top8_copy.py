@@ -5,14 +5,26 @@ What the cell does: inside positions 2-8 of each list, the candidates whose exac
 centre (-1.5 ppm from the molecule's neutral mass) move ahead of the others, keeping their order; rank 1 and ranks 9-25
 never move. Any error keeps submission.csv byte for byte.
 
-usage: python tools/make_mass_band_top8_copy.py <base_dir> <out_dir> <slug> "<title>"
+--move-rank1  also turns on the cell's rank-1 option (_MT8_LEAD): when the rank-1 candidate is more than 7 ppm from
+              the band centre and a candidate at ranks 2-4 is within 3 ppm, the two swap. The cell's author measured
+              +0.0030 / +0.0067 offline with it, against +0.0015 / +0.0018 without it. The pipeline's own early
+              rank-1 mass rule (v8: 5 ppm, ranks 2-3, skipped when the library match is >= 0.90) stays as it is.
+
+usage: python tools/make_mass_band_top8_copy.py <base_dir> <out_dir> <slug> "<title>" [--move-rank1]
 """
 import json
 import sys
 from pathlib import Path
 
-base, out, slug, title = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4]
+flags = {a for a in sys.argv[1:] if a.startswith('--')}
+assert flags <= {'--move-rank1'}, flags
+base, out, slug, title = [a for a in sys.argv[1:] if not a.startswith('--')]
+base, out = Path(base), Path(out)
 cell = (Path(__file__).parent / 'cells' / 'mass_band_top8_cell.py').read_text(encoding='utf-8')
+if '--move-rank1' in flags:
+    assert cell.count('_MT8_LEAD = False') == 1
+    cell = cell.replace('_MT8_LEAD = False', '_MT8_LEAD = True ', 1)
+    cell = '# This copy turns on the rank-1 option: _MT8_LEAD = True.\n' + cell
 meta = json.loads((base / 'kernel-metadata.json').read_text(encoding='utf-8'))
 nb = json.loads((base / meta['code_file']).read_text(encoding='utf-8'))
 src = lambda c: ''.join(c['source']) if isinstance(c['source'], list) else c['source']
@@ -25,4 +37,5 @@ meta.update(id=f'lucarpentier83/{slug}', title=title, code_file=f'{slug}.ipynb',
 out.mkdir(parents=True, exist_ok=True)
 (out / meta['code_file']).write_text(json.dumps(nb, ensure_ascii=False, indent=1), encoding='utf-8')
 (out / 'kernel-metadata.json').write_text(json.dumps(meta, indent=2), encoding='utf-8')
-print('written', out, '| MASS-TOP8 cell inserted before the proof cell, at', hits[0])
+print('written', out, '| MASS-TOP8 cell inserted before the proof cell, at', hits[0],
+      '| rank-1 option', '--move-rank1' in flags)
