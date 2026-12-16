@@ -202,10 +202,10 @@ body { margin: 0; }
 
 <div class="app">
   <header class="top">
-    <div class="brand"><span class="eyebrow">CASMI 2026 · notre copie du notebook public 0,511</span><h1>La pipeline 0,511, étape par étape</h1></div>
+    <div class="brand"><span class="eyebrow">CASMI 2026 · médaille de bronze, 663e sur ~7 400 · base : le notebook public 0,511</span><h1>La pipeline 0,511, étape par étape</h1></div>
     <div class="tools">
       <button type="button" class="btn" data-info="about">Légende<span class="long"> et score</span></button>
-      <button type="button" class="btn" data-info="tests"><span class="long">Ce qu'on teste</span><span class="short">Tests</span></button>
+      <button type="button" class="btn" data-info="tests"><span class="long">Résultat final</span><span class="short">Résultat</span></button>
       <button type="button" class="btn icon" id="zoomOut" aria-label="Dézoomer">−</button>
       <button type="button" class="btn icon" id="zoomIn" aria-label="Zoomer">+</button>
       <button type="button" class="btn" id="fit">Tout voir</button>
@@ -585,22 +585,29 @@ body { margin: 0; }
 </div>
 </div></template>
 <template id="t-tests"><div class="info" style="display:grid;gap:10px">
-  <p>Chaque mesure compare une copie modifiée du notebook à la copie d'origine (0,511) au classement public. Sur environ 125 molécules, 0,004 = une molécule qui passe de 2e à 1re : les petits écarts sont fragiles.</p>
-  <h3>Résultats</h3>
+  <h3>Résultat final</h3>
+  <p><b>Médaille de bronze : 663e sur environ 7 400 équipes</b>, dans les 10 % du haut. La soumission finale fait 0,534 au classement public (environ 124 molécules) et 0,375 au classement final (les 276 autres molécules, cachées jusqu'à la clôture). Toutes les équipes ont beaucoup baissé sur ces molécules cachées : le 1er y fait 0,509.</p>
+  <h3>Du 0,511 à la soumission finale</h3>
+  <p>Cette page détaille le 0,511. La soumission finale part d'une version plus récente de la même pipeline, construite par plusieurs notebooks publics, puis ajoute deux étapes :</p>
+  <ul>
+    <li><b>Base publique 0,532</b> : le 0,511 plus une note du spectre parent, un consensus de formule, une fusion d'isomères à six sources (<a href="#s-iso" data-open="s-iso">ICEBERG, GLACIER</a> et quatre modèles) et une fusion de 12 modèles sur les places 2 à 25.</li>
+    <li><b>Notre réglage, +0,002</b> : la fusion à six sources a aussi le droit de changer la place 1. 0,532 → <b>0,534</b>.</li>
+    <li><b>MASS-TOP8</b> (cellule publique) : aux places 2 à 8, les candidats dont la masse colle à 7 ppm près passent devant. Toujours 0,534 au public.</li>
+  </ul>
+  <p class="out-note">Sur 124 molécules, 0,004 = une seule molécule qui passe de 2e à 1re. Les écarts entre les meilleures équipes tenaient souvent en moins d'une molécule ; le classement final les a rebattues par milliers.</p>
+  <h3>Nos mesures sur le 0,511</h3>
+  <p>Chaque mesure compare une copie modifiée du notebook à la copie d'origine (0,511) au classement public.</p>
   <ul>
     <li><b>Documentation à moitié</b> (<a href="#e-m1" data-open="e-m1">moteur 1</a>, <a href="#e-pc" data-open="e-pc">canal PubChem</a>, <a href="#l-final" data-open="l-final">note finale</a>) : <b>0,484</b>, soit −0,027. Faire moins confiance à la documentation coûte cher.</li>
     <li><b>Sans APRIOR, NPX et E180X ensemble</b> : <b>0,499</b>, soit +0,012 pour les trois.</li>
     <li><b>Sans <a href="#l-aprior" data-open="l-aprior">APRIOR</a> seule</b> : <b>0,507</b>, APRIOR ≈ +0,004.</li>
     <li><b>Sans <a href="#l-npx" data-open="l-npx">NPX</a> seule</b> : <b>0,507</b>, NPX ≈ +0,004.</li>
     <li><b>Sans <a href="#l-e180x" data-open="l-e180x">E180X</a> seule</b> : <b>0,505</b>, E180X ≈ +0,006, la plus grosse des trois.</li>
+    <li><b><a href="#l-aprior" data-open="l-aprior">APRIOR</a> deux fois plus fort</b> (poids 0,5 → 1,0) : <b>0,506</b>, soit −0,005.</li>
+    <li><b><a href="#l-aprior" data-open="l-aprior">APRIOR</a> autorisé à changer la place 1</b>, seulement quand il est très sûr de lui : <b>0,504</b>, soit −0,007.</li>
   </ul>
-  <p class="out-note">La somme des trois (+0,014) est proche de leur effet commun (+0,012) : le gain est réparti, on les garde toutes.</p>
-  <h3>En calcul</h3>
-  <ul>
-    <li><b><a href="#l-aprior" data-open="l-aprior">APRIOR</a> plus fort</b> : poids 0,5 → 1,0, place 1 toujours figée.</li>
-    <li><b><a href="#l-aprior" data-open="l-aprior">APRIOR</a> avec verrou de certitude</b> : il peut échanger les places 1 et 2, seulement si le motif d'adduits est au moins 55 fois plus probable avec le 2e (sur le panel : 1 échange, juste).</li>
-  </ul>
-<p class="out-note">Clique sur un nom de couche pour aller à sa case.</p></div></template>
+  <p class="out-note">La somme des trois couches (+0,014) est proche de leur effet commun (+0,012) : le gain est réparti, on les garde toutes. Clique sur un nom de couche pour aller à sa case.</p>
+</div></template>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
 <script>
@@ -646,7 +653,7 @@ body { margin: 0; }
     classement: ['Classement public', "Le score affiché sur Kaggle, calculé sur environ 125 des 400 molécules (30 %). Le classement final utilise les autres.", "Ici : une molécule qui passe de 2e à 1re = +0,004, donc un écart de 0,001 peut être du bruit."],
     panel: ['Panel', "250 produits naturels de l'entraînement (enveda-np-examples) dont on connaît la réponse.", "Ici : notre terrain de test local. Il ne contient que des molécules connues, ce qui favorise la documentation."]
   };
-  var INFO_TITLES = { about: 'Légende, score et navigation', tests: 'Nos mesures au classement' };
+  var INFO_TITLES = { about: 'Légende, score et navigation', tests: 'Résultat final et nos mesures' };
   var byId = {}, order = NODES.map(function (n) { return n.id; });
   NODES.forEach(function (n) { byId[n.id] = n; });
 

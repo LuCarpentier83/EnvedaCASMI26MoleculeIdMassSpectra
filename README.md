@@ -2,6 +2,20 @@
 
 Work for the Kaggle competition [Enveda CASMI 2026](https://www.kaggle.com/competitions/enveda-CASMI26-molecule-id-mass-spectra): predict the 2D structure (SMILES) of a molecule from its MS/MS spectra. Metric: MRR@25 on InChIKey14.
 
+## Final result
+
+**Bronze medal: 663rd of about 7,400 teams (top 10%).** The final submission scored 0.534 on the public leaderboard (about 124 molecules) and 0.375 on the private one (the other 276 molecules, hidden until the end; the winner scored 0.509 there).
+
+It is `kaggle/public_0534_mass_band_top8/` and `kaggle/public_0534_mass_band_moves_rank1/` (the two selected submissions, both 0.534 public, 0.375 private):
+
+1. the public 0.532 notebook (`kaggle/public_0532_iter17_fusion_unchanged/`): the 0.511 pipeline plus parent-spectrum evidence, formula consensus, a six-source isomer fusion (ICEBERG, GLACIER and four scorer models) and a 12-architecture fusion on ranks 2-25;
+2. our change, +0.002 public: the six-source fusion may reorder rank 1 too (`kaggle/public_0532_fusion_moves_rank1/`, 0.534);
+3. hewulayu's public MASS-TOP8 cell: in positions 2-8, candidates within 7 ppm of the mass-band centre move ahead (0.534, no visible change).
+
+Lesson: on 124 public molecules, 0.004 is a single molecule moving from rank 2 to rank 1, so most public gaps near the top were noise; the private leaderboard reshuffled thousands of teams. Among our own submissions the best private score was 0.379 (`kaggle/public_0534_six_source_log_prior/`), which was not selected.
+
+Pipeline diagram (in French): https://lucarpentier83.github.io/EnvedaCASMI26MoleculeIdMassSpectra/
+
 ## Layout
 
 | path | content |
