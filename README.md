@@ -14,7 +14,7 @@ It is `kaggle/public_0534_mass_band_top8/` and `kaggle/public_0534_mass_band_mov
 
 Lesson: on 124 public molecules, 0.004 is a single molecule moving from rank 2 to rank 1, so most public gaps near the top were noise; the private leaderboard reshuffled thousands of teams. Among our own submissions the best private score was 0.379 (`kaggle/public_0534_six_source_log_prior/`), which was not selected.
 
-Pipeline diagram (in French): https://lucarpentier83.github.io/EnvedaCASMI26MoleculeIdMassSpectra/
+Interactive diagram of the final pipeline: https://lucarpentier83.github.io/EnvedaCASMI26MoleculeIdMassSpectra/
 
 ## Layout
 
